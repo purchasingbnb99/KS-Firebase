@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>KARTU STOCK — Historical Recalculation Preview</title>
+  <style>
+    :root{color-scheme:dark;--bg:#0b1120;--panel:#111b2d;--panel2:#020617;--line:#26364c;--text:#e5edf8;--muted:#93a4bd;--blue:#38bdf8;--green:#34d399;--amber:#fbbf24;--red:#fb7185}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 Inter,system-ui,Segoe UI,sans-serif}
+    .wrap{max-width:1400px;margin:auto;padding:24px}.top{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:20px}.brand{font-weight:900;font-size:21px}.tag{border:1px solid #166534;color:#6ee7b7;background:#052e24;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:800}
+    h1{font-size:25px;margin:4px 0}.sub{color:var(--muted);font-size:13px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin:14px 0}.alert{border-left:4px solid var(--amber);background:#2b210d;padding:13px 15px;border-radius:10px;color:#fde68a}.controls{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}input,button{font:inherit;border-radius:10px;padding:11px 13px}input{background:var(--panel2);color:var(--text);border:1px solid #334155;min-width:220px}button{border:0;background:#0d9488;color:white;font-weight:800;cursor:pointer}button.secondary{background:#075985}button:disabled{opacity:.45;cursor:not-allowed}.stats{display:grid;grid-template-columns:repeat(5,minmax(120px,1fr));gap:10px}.stat{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px}.stat b{display:block;font-size:24px}.stat span{font-size:11px;color:var(--muted)}.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;min-width:900px;font-size:12px}th,td{padding:11px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{background:var(--panel2);color:#9eb0ca;position:sticky;top:0}.status{display:inline-block;border-radius:999px;padding:3px 8px;font-size:10px;font-weight:900}.ready{color:#6ee7b7;background:#064e3b}.warn{color:#fde68a;background:#713f12}.blocked{color:#fda4af;background:#881337}.muted{color:var(--muted)}.detail{white-space:normal;max-width:260px}.hidden{display:none}.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}.small{font-size:11px}.error{color:#fda4af;background:#3b0a17;border:1px solid #881337;padding:12px;border-radius:10px}.ok{color:#6ee7b7}.timeline{margin-top:12px;padding:14px;background:var(--panel2);border:1px solid var(--line);border-radius:12px}.foot{color:var(--muted);font-size:11px;margin-top:18px}
+    @media(max-width:800px){.wrap{padding:13px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.top{align-items:flex-start;flex-direction:column}input{width:100%}}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><div><div class="brand">KARTU STOCK</div><div class="sub">Historical Stock Recalculation Engine</div></div><span class="tag">ADMIN · READ-ONLY</span></div>
+  <section class="panel">
+    <h1>Historical Recalculation Preview</h1>
+    <p class="sub">Audit dan simulasi urutan transaksi berdasarkan tanggal efektif. Halaman ini tidak mengubah stok, mutasi, pengajuan, snapshot, maupun Firestore.</p>
+    <div class="alert"><b>Mode aman:</b> hanya membaca Firestore melalui server. Hasil replay adalah preview, bukan saldo resmi dan belum disimpan sebagai projection.</div>
+    <div class="controls">
+      <input id="sku" maxlength="80" placeholder="Opsional: filter SKU, mis. A01">
+      <button id="run">Jalankan Audit Read-only</button>
+      <button id="download-json" class="secondary" disabled>Unduh JSON</button>
+      <button id="download-csv" class="secondary" disabled>Unduh CSV</button>
+    </div>
+    <p id="message" class="sub" aria-live="polite">Login sebagai Admin di KARTU STOCK pada domain yang sama sebelum menjalankan audit.</p>
+  </section>
+  <section id="summary" class="panel hidden">
+    <h2>Ringkasan Pemeriksaan</h2>
+    <div class="stats" id="stats"></div>
+    <p id="limitations" class="foot"></p>
+  </section>
+  <section id="results" class="panel hidden">
+    <h2>Hasil per SKU</h2>
+    <div class="table-wrap"><table><thead><tr><th>Status</th><th>SKU</th><th>Nama barang</th><th>Origin</th><th>Stok sekarang</th><th>Event</th><th>Opening (anchor)</th><th>Approval backdate</th><th>Kontinuitas</th><th>Temuan</th></tr></thead><tbody id="rows"></tbody></table></div>
+    <div id="detail" class="timeline hidden"></div>
+  </section>
+  <div class="foot">KARTU STOCK · Historical Recalculation Preview v1.0.0 · Tidak ada operasi Firestore write/delete.</div>
+</div>
+<script>
+(() => {
+  'use strict';
+  let lastReport = null;
+  const $ = id => document.getElementById(id);
+  const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+  const statusClass = status => status === 'PREVIEW_READY' ? 'ready' : status === 'BLOCKED' ? 'blocked' : 'warn';
+  const formatNumber = value => value === null || value === undefined ? '—' : Number(value).toLocaleString('id-ID');
+  function renderReport(report) {
+    lastReport = report;
+    $('summary').classList.remove('hidden');
+    $('results').classList.remove('hidden');
+    const t = report.totals || {};
+    const cards = [
+      ['Produk dianalisis', t.productsAnalyzed],
+      ['Mutasi dibaca', t.mutationsInFirestore],
+      ['Pengajuan dibaca', t.requestsInFirestore],
+      ['Siap preview', t.statusCounts?.PREVIEW_READY],
+      ['Terblokir', t.statusCounts?.BLOCKED]
+    ];
+    $('stats').innerHTML = cards.map(([label,value]) => `<div class="stat"><b>${formatNumber(value)}</b><span>${esc(label)}</span></div>`).join('');
+    $('limitations').innerHTML = (report.limitations || []).map(item => `• ${esc(item)}`).join('<br>');
+    $('rows').innerHTML = (report.products || []).map((item,index) => {
+      const findings = [...(item.blockers || []), ...(item.warnings || [])];
+      return `<tr><td><span class="status ${statusClass(item.status)}">${esc(item.status)}</span></td>
+        <td class="mono"><button class="secondary small" data-detail="${index}" style="padding:4px 7px">${esc(item.sku)}</button></td>
+        <td>${esc(item.name)}</td><td>${esc(item.origin)}</td><td>${formatNumber(item.currentStock)}</td>
+        <td>${formatNumber(item.eventCount)}</td><td>${formatNumber(item.openingBalance)}</td>
+        <td>${formatNumber(item.linkedApprovalCount)} linked / ${formatNumber(item.unlinkedApprovalCount)} legacy</td>
+        <td>${item.currentStockMatchesLastMutation ? '<span class="ok">Cocok</span>' : '<span style="color:var(--red)">Tidak cocok</span>'} · ${formatNumber(item.continuityBreaks)} break</td>
+        <td class="detail">${findings.length ? findings.map(esc).join('<br>') : '<span class="ok">Tidak ada temuan</span>'}</td></tr>`;
+    }).join('') || '<tr><td colspan="10">Tidak ada produk yang cocok.</td></tr>';
+    document.querySelectorAll('[data-detail]').forEach(button => button.addEventListener('click', () => renderDetail(report.products[Number(button.dataset.detail)])));
+    $('download-json').disabled = false;
+    $('download-csv').disabled = false;
+  }
+  function renderDetail(item) {
+    const rows = (item.timeline || []).map(event => `<tr><td>${esc(event.effectiveSortKey || '—')}</td><td>${esc(event.postedAt || '—')}</td><td>${esc(event.type)}</td><td>${formatNumber(event.delta)}</td><td>${formatNumber(event.replayBalanceBefore)}</td><td><b>${formatNumber(event.projectedBalance)}</b></td><td>${event.backdateApplied ? '<span class="ok">Tanggal pengajuan</span>' : 'Waktu posting'}</td><td>${esc((event.warnings || []).join(', '))}</td></tr>`).join('');
+    $('detail').classList.remove('hidden');
+    $('detail').innerHTML = `<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><b>Detail replay: ${esc(item.sku)} — ${esc(item.name)}</b><button id="close-detail" class="secondary">Tutup</button></div>
+      <p class="small muted">Scope: ${esc(item.scope)} · Status: ${esc(item.status)} · Saldo akhir simulasi: ${formatNumber(item.timeline?.at(-1)?.projectedBalance)}</p>
+      <div class="table-wrap"><table><thead><tr><th>Tanggal efektif</th><th>Waktu posting</th><th>Jenis</th><th>Delta</th><th>Saldo sebelum</th><th>Saldo hasil replay</th><th>Sumber tanggal</th><th>Temuan</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    $('close-detail').addEventListener('click', () => $('detail').classList.add('hidden'));
+  }
+  function download(name,mime,content) {
+    const blob = new Blob([content],{type:mime}); const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = name; a.click(); URL.revokeObjectURL(url);
+  }
+  $('run').addEventListener('click', async () => {
+    const button = $('run'); button.disabled = true; $('message').textContent = 'Membaca Firestore melalui server. Tidak ada data yang ditulis.';
+    try {
+      const sku = $('sku').value.trim();
+      const url = new URL('/api/historical-stock-recalculation', window.location.origin);
+      if (sku) url.searchParams.set('sku',sku);
+      const response = await fetch(url.toString(), { method:'GET', credentials:'same-origin', cache:'no-store', headers:{Accept:'application/json'} });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(`${result.code || 'HTTP_'+response.status}: ${result.error || 'Audit gagal.'}`);
+      renderReport(result);
+      $('message').textContent = `Audit read-only selesai ${new Date(result.generatedAt).toLocaleString('id-ID',{timeZone:'Asia/Jakarta'})}. Firestore writes: ${result.writesPerformed}.`;
+    } catch (error) {
+      $('message').innerHTML = `<span style="color:var(--red)">${esc(error.message || error)}</span>`;
+    } finally { button.disabled = false; }
+  });
+  $('download-json').addEventListener('click', () => { if (lastReport) download(`KARTU_STOCK_Historical_Recalculation_${new Date().toISOString().slice(0,10)}.json`,'application/json;charset=utf-8',JSON.stringify(lastReport,null,2)); });
+  $('download-csv').addEventListener('click', () => {
+    if (!lastReport) return;
+    const columns = ['sku','name','origin','currentStock','openingBalance','eventCount','linkedApprovalCount','unlinkedApprovalCount','continuityBreaks','currentStockMatchesLastMutation','status','blockers','warnings'];
+    const quote = value => {
+      let text = String(value ?? '').replace(/[\r\n]/g,' ');
+      if (typeof value === 'string' && /^[=+\-@\t]/.test(text)) text = `'${text}`;
+      return `"${text.replace(/"/g,'""')}"`;
+    };
+    const rows = [columns.map(quote).join(','), ...(lastReport.products || []).map(item => columns.map(key => quote(Array.isArray(item[key]) ? item[key].join('; ') : item[key])).join(','))];
+    download(`KARTU_STOCK_Historical_Recalculation_${new Date().toISOString().slice(0,10)}.csv`,'text/csv;charset=utf-8','\uFEFF'+rows.join('\r\n'));
+  });
+})();
+</script>
+</body>
+</html>
