@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
-  <title>KARTU STOCK — Historical Recalculation Preview</title>
+  <title>KARTU STOCK — Historical Recalculation & Data Integrity Recovery</title>
   <style>
     :root{color-scheme:dark;--bg:#0b1120;--panel:#111b2d;--panel2:#020617;--line:#26364c;--text:#e5edf8;--muted:#93a4bd;--blue:#38bdf8;--green:#34d399;--amber:#fbbf24;--red:#fb7185}
     *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 Inter,system-ui,Segoe UI,sans-serif}
     .wrap{max-width:1400px;margin:auto;padding:24px}.top{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:20px}.brand{font-weight:900;font-size:21px}.tag{border:1px solid #166534;color:#6ee7b7;background:#052e24;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:800}
-    h1{font-size:25px;margin:4px 0}.sub{color:var(--muted);font-size:13px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin:14px 0}.alert{border-left:4px solid var(--amber);background:#2b210d;padding:13px 15px;border-radius:10px;color:#fde68a}.controls{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}input,button{font:inherit;border-radius:10px;padding:11px 13px}input{background:var(--panel2);color:var(--text);border:1px solid #334155;min-width:220px}button{border:0;background:#0d9488;color:white;font-weight:800;cursor:pointer}button.secondary{background:#075985}button:disabled{opacity:.45;cursor:not-allowed}.stats{display:grid;grid-template-columns:repeat(5,minmax(120px,1fr));gap:10px}.stat{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px}.stat b{display:block;font-size:24px}.stat span{font-size:11px;color:var(--muted)}.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;min-width:900px;font-size:12px}th,td{padding:11px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{background:var(--panel2);color:#9eb0ca;position:sticky;top:0}.status{display:inline-block;border-radius:999px;padding:3px 8px;font-size:10px;font-weight:900}.ready{color:#6ee7b7;background:#064e3b}.warn{color:#fde68a;background:#713f12}.blocked{color:#fda4af;background:#881337}.muted{color:var(--muted)}.detail{white-space:normal;max-width:260px}.hidden{display:none}.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}.small{font-size:11px}.error{color:#fda4af;background:#3b0a17;border:1px solid #881337;padding:12px;border-radius:10px}.ok{color:#6ee7b7}.timeline{margin-top:12px;padding:14px;background:var(--panel2);border:1px solid var(--line);border-radius:12px}.foot{color:var(--muted);font-size:11px;margin-top:18px}
+    h1{font-size:25px;margin:4px 0}.sub{color:var(--muted);font-size:13px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin:14px 0}.alert{border-left:4px solid var(--amber);background:#2b210d;padding:13px 15px;border-radius:10px;color:#fde68a}.controls{display:flex;gap:10px;flex-wrap:wrap;margin-top:15px}input,button{font:inherit;border-radius:10px;padding:11px 13px}input{background:var(--panel2);color:var(--text);border:1px solid #334155;min-width:220px}button{border:0;background:#0d9488;color:white;font-weight:800;cursor:pointer}button.secondary{background:#075985}button:disabled{opacity:.45;cursor:not-allowed}.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px}.stat{background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:14px}.stat b{display:block;font-size:24px}.stat span{font-size:11px;color:var(--muted)}.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;min-width:900px;font-size:12px}th,td{padding:11px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}th{background:var(--panel2);color:#9eb0ca;position:sticky;top:0}.status{display:inline-block;border-radius:999px;padding:3px 8px;font-size:10px;font-weight:900}.ready{color:#6ee7b7;background:#064e3b}.warn{color:#fde68a;background:#713f12}.blocked{color:#fda4af;background:#881337}.muted{color:var(--muted)}.detail{white-space:normal;max-width:260px}.hidden{display:none}.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}.small{font-size:11px}.error{color:#fda4af;background:#3b0a17;border:1px solid #881337;padding:12px;border-radius:10px}.ok{color:#6ee7b7}.timeline{margin-top:12px;padding:14px;background:var(--panel2);border:1px solid var(--line);border-radius:12px}.foot{color:var(--muted);font-size:11px;margin-top:18px}
     @media(max-width:800px){.wrap{padding:13px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.top{align-items:flex-start;flex-direction:column}input{width:100%}}
   </style>
 </head>
@@ -24,7 +24,8 @@
       <input id="sku" maxlength="80" placeholder="Opsional: filter SKU, mis. A01">
       <button id="run">Jalankan Audit Read-only</button>
       <button id="download-json" class="secondary" disabled>Unduh JSON</button>
-      <button id="download-csv" class="secondary" disabled>Unduh CSV</button>
+      <button id="download-csv" class="secondary" disabled>Unduh CSV SKU</button>
+      <button id="download-orphan-csv" class="secondary" disabled>Unduh CSV Orphan</button>
     </div>
     <p id="message" class="sub" aria-live="polite">Login sebagai Admin di KARTU STOCK pada domain yang sama sebelum menjalankan audit.</p>
   </section>
@@ -35,10 +36,17 @@
   </section>
   <section id="results" class="panel hidden">
     <h2>Hasil per SKU</h2>
+    <p class="sub">Klik SKU untuk membuka timeline. Fokus investigasi: stok master yang tidak cocok, saldo pembukaan yang belum terbukti, dan Approval lama tanpa request ID.</p>
     <div class="table-wrap"><table><thead><tr><th>Status</th><th>SKU</th><th>Nama barang</th><th>Origin</th><th>Stok sekarang</th><th>Event</th><th>Opening (anchor)</th><th>Approval backdate</th><th>Kontinuitas</th><th>Temuan</th></tr></thead><tbody id="rows"></tbody></table></div>
     <div id="detail" class="timeline hidden"></div>
   </section>
-  <div class="foot">KARTU STOCK · Historical Recalculation Preview v1.0.0 · Tidak ada operasi Firestore write/delete.</div>
+  <section id="orphan-panel" class="panel hidden">
+    <h2>Orphan Mutation Inspector</h2>
+    <p class="sub">Mutasi ini tidak menemukan produk aktif berdasarkan SKU. Jangan hapus atau tautkan otomatis. Gunakan detail untuk investigasi manual.</p>
+    <div id="orphan-count" class="sub"></div>
+    <div class="table-wrap"><table><thead><tr><th>Mutation ID</th><th>SKU</th><th>Nama barang</th><th>Jenis</th><th>Qty</th><th>Initial</th><th>Final</th><th>Waktu</th><th>Request ID</th><th>Alasan</th><th>Keterangan</th></tr></thead><tbody id="orphan-rows"></tbody></table></div>
+  </section>
+  <div class="foot">KARTU STOCK · Historical Recalculation & Data Integrity Recovery v1.0.1 · READ-ONLY · Tidak ada operasi Firestore write/delete.</div>
 </div>
 <script>
 (() => {
@@ -58,7 +66,11 @@
       ['Mutasi dibaca', t.mutationsInFirestore],
       ['Pengajuan dibaca', t.requestsInFirestore],
       ['Siap preview', t.statusCounts?.PREVIEW_READY],
-      ['Terblokir', t.statusCounts?.BLOCKED]
+      ['Perlu peringatan', t.statusCounts?.PREVIEW_WITH_WARNINGS],
+      ['Terblokir', t.statusCounts?.BLOCKED],
+      ['Tanpa histori mutasi', t.productsWithoutMutation],
+      ['Stok master mismatch', t.productsWithStockMismatch],
+      ['Mutasi orphan', t.orphanMutationCount]
     ];
     $('stats').innerHTML = cards.map(([label,value]) => `<div class="stat"><b>${formatNumber(value)}</b><span>${esc(label)}</span></div>`).join('');
     $('limitations').innerHTML = (report.limitations || []).map(item => `• ${esc(item)}`).join('<br>');
@@ -73,8 +85,16 @@
         <td class="detail">${findings.length ? findings.map(esc).join('<br>') : '<span class="ok">Tidak ada temuan</span>'}</td></tr>`;
     }).join('') || '<tr><td colspan="10">Tidak ada produk yang cocok.</td></tr>';
     document.querySelectorAll('[data-detail]').forEach(button => button.addEventListener('click', () => renderDetail(report.products[Number(button.dataset.detail)])));
+    const orphanItems = report.orphanMutations || [];
+    $('orphan-panel').classList.remove('hidden');
+    $('orphan-count').textContent = `Detail ditemukan: ${orphanItems.length} dari total ${formatNumber(t.orphanMutationCount)} mutasi orphan pada koleksi. Jika filter SKU digunakan, detail hanya untuk SKU tersebut.`;
+    $('orphan-rows').innerHTML = orphanItems.map(item => `<tr>
+      <td class="mono">${esc(item.mutationId)}</td><td class="mono">${esc(item.sku || '—')}</td><td>${esc(item.productName || '—')}</td>
+      <td>${esc(item.type || '—')}</td><td>${formatNumber(item.changeQty)}</td><td>${formatNumber(item.initialStock)}</td><td>${formatNumber(item.finalStock)}</td>
+      <td>${esc(item.createdAt || '—')}</td><td class="mono">${esc(item.requestId || '—')}</td><td>${esc(item.orphanReason)}</td><td class="detail">${esc(item.note || '—')}</td></tr>`).join('') || '<tr><td colspan="11">Tidak ada orphan mutation pada cakupan ini.</td></tr>';
     $('download-json').disabled = false;
     $('download-csv').disabled = false;
+    $('download-orphan-csv').disabled = orphanItems.length === 0;
   }
   function renderDetail(item) {
     const rows = (item.timeline || []).map(event => `<tr><td>${esc(event.effectiveSortKey || '—')}</td><td>${esc(event.postedAt || '—')}</td><td>${esc(event.type)}</td><td>${formatNumber(event.delta)}</td><td>${formatNumber(event.replayBalanceBefore)}</td><td><b>${formatNumber(event.projectedBalance)}</b></td><td>${event.backdateApplied ? '<span class="ok">Tanggal pengajuan</span>' : 'Waktu posting'}</td><td>${esc((event.warnings || []).join(', '))}</td></tr>`).join('');
@@ -114,6 +134,17 @@
     };
     const rows = [columns.map(quote).join(','), ...(lastReport.products || []).map(item => columns.map(key => quote(Array.isArray(item[key]) ? item[key].join('; ') : item[key])).join(','))];
     download(`KARTU_STOCK_Historical_Recalculation_${new Date().toISOString().slice(0,10)}.csv`,'text/csv;charset=utf-8','\uFEFF'+rows.join('\r\n'));
+  });
+  $('download-orphan-csv').addEventListener('click', () => {
+    if (!lastReport || !(lastReport.orphanMutations || []).length) return;
+    const columns = ['mutationId','sku','productName','type','changeQty','initialStock','finalStock','createdAt','requestId','warehouse','fromWarehouse','toWarehouse','note','operator','orphanReason'];
+    const quote = value => {
+      let text = String(value ?? '').replace(/[\r\n]/g,' ');
+      if (typeof value === 'string' && /^[=+\-@\t]/.test(text)) text = `'${text}`;
+      return `"${text.replace(/"/g,'""')}"`;
+    };
+    const rows = [columns.map(quote).join(','), ...(lastReport.orphanMutations || []).map(item => columns.map(key => quote(item[key])).join(','))];
+    download(`KARTU_STOCK_Orphan_Mutations_${new Date().toISOString().slice(0,10)}.csv`,'text/csv;charset=utf-8','\uFEFF'+rows.join('\r\n'));
   });
 })();
 </script>
