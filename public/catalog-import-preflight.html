@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>KARTU STOCK — Import Catalog Read-only Preflight</title>
+  <style>
+    :root { color-scheme: dark; --bg:#07111f; --panel:#0f1b2d; --panel2:#14243a; --line:#26384f; --text:#e8eef7; --muted:#9aaec6; --green:#22c55e; --amber:#f59e0b; --red:#fb7185; --blue:#60a5fa; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:linear-gradient(180deg,#081323,#050b14); color:var(--text); font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+    main { width:min(1100px,calc(100% - 32px)); margin:32px auto 64px; }
+    .header,.panel { background:rgba(15,27,45,.94); border:1px solid var(--line); border-radius:18px; padding:22px; box-shadow:0 12px 36px rgba(0,0,0,.18); }
+    .header { margin-bottom:18px; }
+    h1 { font-size:clamp(24px,4vw,34px); margin:0 0 8px; letter-spacing:-.03em; }
+    h2 { font-size:18px; margin:0 0 14px; }
+    p { color:var(--muted); line-height:1.55; margin:8px 0; }
+    .row { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+    .badge { display:inline-flex; padding:6px 10px; border:1px solid #166534; color:#86efac; background:#052e1a; border-radius:999px; font-size:12px; font-weight:700; }
+    .badge.amber { color:#fcd34d; border-color:#92400e; background:#451a03; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; margin-top:16px; }
+    .metric { background:var(--panel2); border:1px solid var(--line); border-radius:14px; padding:15px; }
+    .metric strong { display:block; font-size:27px; margin-bottom:4px; }
+    .metric span { color:var(--muted); font-size:12px; }
+    button { border:0; border-radius:11px; padding:12px 16px; font-weight:750; cursor:pointer; color:#07111f; background:#86efac; }
+    button:disabled { opacity:.5; cursor:not-allowed; }
+    button.secondary { background:#20334c; color:var(--text); border:1px solid #35506e; }
+    button.blue { background:#60a5fa; }
+    .actions { display:flex; gap:10px; flex-wrap:wrap; margin-top:16px; }
+    progress { width:100%; height:12px; accent-color:var(--green); margin-top:12px; }
+    .status { border-radius:12px; padding:12px 14px; background:#0b1727; border:1px solid var(--line); color:var(--muted); margin-top:12px; white-space:pre-wrap; overflow-wrap:anywhere; }
+    .status.error { border-color:#9f1239; color:#fecdd3; background:#2a0b19; }
+    .status.success { border-color:#166534; color:#bbf7d0; background:#062516; }
+    .small { font-size:12px; color:var(--muted); }
+    .callout { border-left:3px solid var(--amber); padding:10px 12px; background:#291b08; border-radius:7px; color:#fde68a; margin-top:14px; line-height:1.5; }
+    .filelist { display:grid; grid-template-columns:repeat(auto-fit,minmax(230px,1fr)); gap:9px; margin-top:14px; }
+    .file { padding:10px 12px; border:1px solid var(--line); background:var(--panel2); border-radius:10px; font-size:12px; overflow-wrap:anywhere; }
+    .hidden { display:none !important; }
+    code { color:#bfdbfe; }
+    @media(max-width:600px) { main { width:calc(100% - 18px); margin-top:10px; } .header,.panel { padding:16px; } button { width:100%; } }
+  </style>
+</head>
+<body>
+<main>
+  <section class="header">
+    <div class="row">
+      <div><h1>Import Catalog — Read-only Preflight</h1><p>Persiapan Full Import Catalog Reset & Fresh Start · KARTU STOCK</p></div>
+      <span class="badge">ADMIN ONLY · READ-ONLY</span>
+    </div>
+    <div class="callout"><strong>Perhatian:</strong> halaman ini hanya membaca Firestore dan membuat paket ekspor di browser. Tidak ada tombol reset, penghapusan, archive-write, koreksi stok, atau perubahan Google Drive.</div>
+    <div class="grid">
+      <div class="metric"><strong>52</strong><span>Target master Import pada baseline audit</span></div>
+      <div class="metric"><strong>96</strong><span>Master Lokal yang harus dikecualikan</span></div>
+      <div class="metric"><strong>104</strong><span>Mutasi pada baseline audit</span></div>
+      <div class="metric"><strong>76</strong><span>Pengajuan pada baseline audit</span></div>
+    </div>
+    <p class="small">Project: <code>kartustock-8c988</code> · Database: <code>(default)</code> · Zona waktu laporan: Asia/Jakarta.</p>
+  </section>
+
+  <section class="panel">
+    <h2>1. Jalankan raw dependency scan</h2>
+    <p>Exporter akan membaca koleksi <code>products</code>, <code>mutations</code>, <code>requests</code>, <code>warehouses</code>, dan referensi <code>monthlyAssetSnapshots</code>. Produk Lokal tidak dimasukkan sebagai raw master; hanya ringkasan pengecualian minimal.</p>
+    <div class="actions"><button id="runBtn">Mulai Preflight Read-only</button><button id="resetBtn" class="secondary" type="button">Bersihkan hasil lokal</button></div>
+    <progress id="progress" value="0" max="100"></progress>
+    <div id="status" class="status" aria-live="polite">Belum dijalankan. Pastikan Anda sudah login sebagai Admin pada domain KARTU STOCK yang sama.</div>
+    <div id="metrics" class="grid hidden"></div>
+  </section>
+
+  <section id="resultPanel" class="panel hidden" style="margin-top:18px">
+    <div class="row"><h2>2. Hasil preflight</h2><span class="badge" id="readOnlyBadge">WRITES: 0</span></div>
+    <p id="resultText"></p>
+    <div class="actions"><button id="downloadBtn" class="blue">Unduh paket ZIP preflight</button></div>
+    <div id="fileList" class="filelist"></div>
+    <p class="small">ZIP berisi JSON mentah per koleksi, dependency manifest, Legacy SKU Crosswalk, foto dan supplier reference manifest, mixed/unresolved exception, dry-run candidate plan, summary, serta SHA-256 checksums.</p>
+  </section>
+
+  <section class="panel" style="margin-top:18px">
+    <h2>3. Cakupan dan batasan</h2>
+    <p><strong>Master Import:</strong> raw dokumen hanya untuk <code>origin=import</code>. Master Lokal hanya dicatat sebagai daftar pengecualian agar dapat membuktikan bahwa katalog Lokal tidak menjadi target.</p>
+    <p><strong>Mutasi dan pengajuan:</strong> seluruh dokumen dibaca dan diekspor untuk menemukan relasi eksplisit, kandidat Import, dokumen campuran, dan dokumen unresolved. Klasifikasi kandidat bukan persetujuan untuk memindah atau menghapusnya.</p>
+    <p><strong>Foto:</strong> hanya referensi yang tersimpan pada dokumen produk yang dicatat. File Google Drive tidak diunduh, dipindah, atau dihapus.</p>
+    <p><strong>Supplier:</strong> source V1.5.4 yang diperiksa menggunakan field supplier di dokumen produk; tidak ditemukan koleksi Firestore khusus <code>suppliers</code>. Master gudang diekspor sebagai referensi.</p>
+    <p><strong>Snapshot bulanan:</strong> hanya metadata referensi yang dibaca, bukan payload item lengkap. Tidak ada snapshot yang diubah.</p>
+    <p class="small">Jika struktur dokumen tidak dapat dipastikan, exporter mempertahankan dokumen mentah dan memberi status UNRESOLVED/MIXED_DOCUMENT. Jangan gunakan paket ini sebagai perintah reset otomatis.</p>
+  </section>
+</main>
+<script type="module">
+  import { buildPreflightFiles, buildPreflightZip } from './catalog-import-preflight.js';
+
+  const $ = id => document.getElementById(id);
+  const collectionsToRead = ['products','mutations','requests','warehouses','monthlyAssetSnapshots'];
+  let latestPackage = null;
+  let latestZip = null;
+
+  function setStatus(message, type = '') {
+    const el = $('status');
+    el.textContent = message;
+    el.className = `status ${type}`.trim();
+  }
+  function setProgress(value) { $('progress').value = Math.max(0, Math.min(100, value)); }
+  function safeFilePart(value) { return String(value || '').replace(/[^a-zA-Z0-9._-]+/g, '-').slice(0, 120); }
+
+  async function fetchCollection(collection) {
+    const all = [];
+    const excludedProducts = [];
+    const snapshotReferences = [];
+    let pageToken = '';
+    let page = 0;
+    let scanned = 0;
+    do {
+      const url = new URL('/api/catalog-import-preflight', window.location.origin);
+      url.searchParams.set('collection', collection);
+      url.searchParams.set('pageSize', '200');
+      if (pageToken) url.searchParams.set('pageToken', pageToken);
+      const response = await fetch(url.toString(), { method: 'GET', credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' } });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || !payload.ok || payload.writesPerformed !== 0 || payload.readOnly !== true) {
+        throw new Error(`${collection}: ${payload.error || `HTTP ${response.status}`} (writes=${payload.writesPerformed ?? 'unknown'})`);
+      }
+      all.push(...(payload.documents || []));
+      excludedProducts.push(...(payload.excludedProducts || []));
+      snapshotReferences.push(...(payload.snapshotReferences || []));
+      scanned += Number(payload.scannedCount || 0);
+      pageToken = String(payload.nextPageToken || '');
+      page++;
+      setStatus(`Membaca ${collection}… halaman ${page}; ${scanned} dokumen diperiksa. Firestore writes: 0.`);
+      if (page > 200) throw new Error(`Pagination ${collection} melebihi 200 halaman; preflight dihentikan.`);
+    } while (pageToken);
+    return { documents: all, excludedProducts, snapshotReferences, scannedCount: scanned, pageCount: page };
+  }
+
+  async function runPreflight() {
+    $('runBtn').disabled = true;
+    $('downloadBtn').disabled = true;
+    $('resultPanel').classList.add('hidden');
+    $('metrics').classList.add('hidden');
+    setProgress(0);
+    latestPackage = null;
+    latestZip = null;
+    try {
+      const pageStats = {};
+      const collections = {};
+      let excludedProducts = [];
+      for (let i = 0; i < collectionsToRead.length; i++) {
+        const collection = collectionsToRead[i];
+        setStatus(`Memulai pembacaan ${collection}…`);
+        const result = await fetchCollection(collection);
+        collections[collection] = result.documents;
+        pageStats[collection] = { documentsReturned: result.documents.length, documentsScanned: result.scannedCount, pages: result.pageCount };
+        if (collection === 'products') excludedProducts = result.excludedProducts;
+        if (collection === 'monthlyAssetSnapshots') collections.monthlyAssetSnapshots = result.snapshotReferences;
+        setProgress(((i + 1) / collectionsToRead.length) * 75);
+      }
+
+      const legacyResponse = await fetch('./legacy-import-photo-manifest-2026-11-14.json', { cache: 'no-store' });
+      if (!legacyResponse.ok) throw new Error('Legacy manifest referensi 14 November tidak ditemukan pada deployment. Tambahkan file JSON referensi dari paket.');
+      const legacyManifest = await legacyResponse.json();
+      setStatus('Menyusun klasifikasi dependensi, crosswalk SKU, manifest foto/supplier, dan dry-run plan…');
+      latestPackage = await buildPreflightFiles({
+        collections,
+        excludedProducts,
+        legacyManifest,
+        generatedAt: new Date().toISOString(),
+        projectId: 'kartustock-8c988',
+        pageStats
+      });
+      setProgress(92);
+      latestZip = await buildPreflightZip(latestPackage.files);
+      setProgress(100);
+
+      const summary = latestPackage.summary;
+      const values = [
+        ['Produk Import', summary.collectionCounts.productsImport],
+        ['Produk Lokal dikecualikan', summary.collectionCounts.productsExcluded],
+        ['Mutasi', summary.collectionCounts.mutations],
+        ['Pengajuan', summary.collectionCounts.requests],
+        ['Gudang', summary.collectionCounts.warehouses],
+        ['Snapshot referensi', summary.collectionCounts.monthlyAssetSnapshots],
+        ['Mutasi Import kandidat', summary.orphanMutationCount],
+        ['Approval Import tanpa Request ID', summary.importApprovalOutboundWithoutRequestId],
+        ['SKU lama exact-name match', summary.legacyCrosswalk.uniqueExactNameMatches],
+        ['SKU lama dipakai nama lain', summary.legacyCrosswalk.skuReuseWarnings],
+        ['Unresolved', summary.unresolvedDocumentCount]
+      ];
+      $('metrics').innerHTML = values.map(([label,value]) => `<div class="metric"><strong>${Number(value).toLocaleString('id-ID')}</strong><span>${label}</span></div>`).join('');
+      $('metrics').classList.remove('hidden');
+      $('resultText').textContent = `Preflight berhasil disusun. ${summary.collectionCounts.productsImport} master Import raw, ${summary.collectionCounts.mutations} mutasi, ${summary.collectionCounts.requests} pengajuan, ${summary.legacyCrosswalk.uniqueExactNameMatches} kecocokan nama manifest, ${summary.orphanMutationCount} mutasi kandidat. Tidak ada write/delete.`;
+      const names = Object.keys(latestPackage.files);
+      $('fileList').innerHTML = names.map(name => `<div class="file">${name}</div>`).join('');
+      $('resultPanel').classList.remove('hidden');
+      $('downloadBtn').disabled = false;
+      setStatus(`Preflight selesai. Ukuran paket sekitar ${(latestPackage.estimatedBytes / 1024 / 1024).toFixed(2)} MB. Firestore writes: 0; deletes: 0; Google Drive changes: 0.`, 'success');
+    } catch (error) {
+      console.error(error);
+      setStatus(`Preflight gagal: ${error.message}\nTidak ada file paket final yang dibuat. Firestore writes tetap 0.`, 'error');
+      setProgress(0);
+    } finally {
+      $('runBtn').disabled = false;
+    }
+  }
+
+  function downloadZip() {
+    if (!latestZip) return;
+    const blob = new Blob([latestZip], { type: 'application/zip' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `KARTU_STOCK_Import_Preflight_READ_ONLY_${new Date().toISOString().replace(/[:.]/g,'-')}.zip`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+
+  $('runBtn').addEventListener('click', runPreflight);
+  $('downloadBtn').addEventListener('click', downloadZip);
+  $('resetBtn').addEventListener('click', () => {
+    latestPackage = null; latestZip = null;
+    $('metrics').classList.add('hidden');
+    $('resultPanel').classList.add('hidden');
+    $('downloadBtn').disabled = true;
+    setProgress(0);
+    setStatus('Hasil lokal pada halaman dibersihkan. Firestore tidak diubah.');
+  });
+</script>
+</body>
+</html>
