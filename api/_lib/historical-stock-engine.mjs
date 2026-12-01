@@ -330,6 +330,39 @@ export function buildHistoricalRecalculationReport({ products = [], mutations = 
   const statusCounts = { PREVIEW_READY: 0, PREVIEW_WITH_WARNINGS: 0, BLOCKED: 0 };
   for (const analysis of analyses) statusCounts[analysis.status]++;
 
+  const activeSkuSet = new Set((products || []).map(product => text(product?.sku).toUpperCase()).filter(Boolean));
+  const allOrphanMutations = (mutations || [])
+    .filter(mutation => {
+      const mutationSku = text(mutation?.sku).toUpperCase();
+      return !mutationSku || !activeSkuSet.has(mutationSku);
+    })
+    .map(mutation => {
+      const mutationSku = text(mutation?.sku).toUpperCase();
+      return {
+        mutationId: text(mutation?.documentId || mutation?.id),
+        sku: mutationSku || null,
+        productName: text(mutation?.product_name || mutation?.productName) || null,
+        type: text(mutation?.type).toLowerCase() || null,
+        changeQty: finiteNumber(mutation?.change_qty ?? mutation?.qty),
+        initialStock: finiteNumber(mutation?.initial_stock ?? mutation?.initialStock),
+        finalStock: finiteNumber(mutation?.final_stock ?? mutation?.finalStock),
+        createdAt: text(mutation?.created_at || mutation?.createdAt || mutation?.date) || null,
+        requestId: getRequestId(mutation) || null,
+        warehouse: text(mutation?.warehouse || mutation?.warehouse_name || mutation?.warehouseName) || null,
+        fromWarehouse: text(mutation?.from_warehouse || mutation?.fromWarehouse) || null,
+        toWarehouse: text(mutation?.to_warehouse || mutation?.toWarehouse) || null,
+        note: text(mutation?.note).slice(0, 180) || null,
+        operator: text(mutation?.operator || mutation?.user).slice(0, 80) || null,
+        orphanReason: mutationSku ? 'PRODUCT_NOT_FOUND_FOR_SKU' : 'MUTATION_SKU_MISSING'
+      };
+    });
+  const orphanMutations = normalizedFilter
+    ? allOrphanMutations.filter(item => item.sku === normalizedFilter)
+    : allOrphanMutations;
+  const productsWithoutMutation = analyses.filter(item => item.eventCount === 0).length;
+  const productsWithStockMismatch = analyses.filter(item => item.blockers.includes('CURRENT_PRODUCT_STOCK_MISMATCH')).length;
+  const productsWithChainBreak = analyses.filter(item => item.blockers.includes('POSTING_BALANCE_CHAIN_BROKEN')).length;
+
   return {
     mode: 'READ_ONLY_PREVIEW',
     writesPerformed: 0,
@@ -342,8 +375,12 @@ export function buildHistoricalRecalculationReport({ products = [], mutations = 
       requestsInFirestore: requests.length,
       orphanMutationCount: mutations.filter(mutation => !products.some(product => text(product.sku).toUpperCase() === text(mutation.sku).toUpperCase())).length,
       approvalMutationsWithoutRequestId: analyses.reduce((sum, item) => sum + item.unlinkedApprovalCount, 0),
+      productsWithoutMutation,
+      productsWithStockMismatch,
+      productsWithChainBreak,
       statusCounts
     },
+    orphanMutations,
     limitations: [
       'Laporan ini hanya membaca Firestore; tidak menulis stok, mutasi, request, snapshot, atau projection.',
       'Mutasi Approval lama tanpa request_id tidak di-backdate otomatis; kandidat pencocokan hanya informasi audit.',
