@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>KARTU STOCK — Subcollection Inventory</title>
+  <style>
+    :root{color-scheme:dark;--bg:#071426;--panel:#101f34;--panel2:#152943;--line:#2b405d;--text:#edf4ff;--muted:#a9bad2;--green:#75e6aa;--amber:#ffcc70;--red:#ff8697}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,Segoe UI,sans-serif;padding:22px}
+    main{max-width:1150px;margin:0 auto}.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px;margin:0 0 18px}
+    h1{font-size:clamp(25px,4vw,36px);margin:0 0 4px}h2{font-size:19px;margin:0 0 12px}.muted{color:var(--muted)}.pill{display:inline-block;border:1px solid #196c4c;background:#082f23;color:#8bf0b6;border-radius:30px;padding:6px 12px;font-size:12px;font-weight:800}
+    .warning{border-left:4px solid var(--amber);background:#30220d;color:#ffe3a8;padding:14px;border-radius:9px;margin-top:16px}.notice{border:1px solid var(--line);background:var(--panel2);padding:12px;border-radius:10px;color:var(--muted);margin-top:12px}
+    button{border:0;border-radius:11px;padding:12px 18px;font-weight:800;cursor:pointer;background:var(--green);color:#071b18}button.secondary{background:#253b59;color:var(--text);border:1px solid var(--line)}button:disabled{opacity:.45;cursor:not-allowed}
+    .row{display:flex;gap:10px;flex-wrap:wrap}.status{margin-top:13px;padding:12px;border-radius:10px;background:#172a43;border:1px solid var(--line);color:var(--muted)}.status.ok{background:#072a20;border-color:#176b4a;color:#9af0bf}.status.err{background:#32101e;border-color:#7d2841;color:#ffb8c4}
+    .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-top:16px}.metric{background:var(--panel2);padding:14px;border:1px solid var(--line);border-radius:12px}.metric strong{display:block;font-size:26px}.metric span{font-size:12px;color:var(--muted)}
+    table{width:100%;border-collapse:collapse;font-size:13px}th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}th{color:var(--muted)}.table-wrap{overflow:auto;max-height:520px;border:1px solid var(--line);border-radius:10px}
+    #results[hidden]{display:none}.small{font-size:12px;color:var(--muted)}code{overflow-wrap:anywhere;color:#c2d9ff}
+    @media(max-width:600px){body{padding:10px}.card{padding:15px}}
+  </style>
+</head>
+<body>
+<main>
+  <section class="card">
+    <div class="row" style="justify-content:space-between;align-items:center"><div><h1>Firestore Subcollection Inventory</h1><div class="muted">KARTU STOCK · Archive & Restore Preparation · Stage 2</div></div><span class="pill">ADMIN ONLY · READ-ONLY · V1.0.0</span></div>
+    <div class="warning"><strong>Perhatian:</strong> halaman ini hanya membaca metadata Firestore. Tidak ada create, update, delete, archive-write, koreksi stok, atau perubahan Google Drive.</div>
+    <div class="notice"><strong>Yang dipindai:</strong> nama root collection, document path, nama subcollection, jumlah dokumen, dan parent document yang sudah hilang tetapi masih memiliki subcollection. Endpoint backend membaca daftar dokumen dengan showMissing untuk menemukan parent yang sudah hilang, lalu hanya meneruskan document path dan status keberadaan ke browser; nilai field tidak ditampilkan atau diekspor. Operasi baca ini dapat menimbulkan biaya Firestore sesuai penggunaan.</div>
+  </section>
+  <section class="card">
+    <h2>1. Jalankan pemetaan seluruh hierarki</h2>
+    <p class="muted">Scanner akan menelusuri 4 root collection yang ditemukan pada Stage 1, lalu memeriksa child collection pada setiap document path. Halaman tetap read-only.</p>
+    <div class="row"><button id="run">Mulai Subcollection Inventory</button><button class="secondary" id="download" disabled>Unduh JSON Inventory</button><button class="secondary" id="clear">Bersihkan hasil lokal</button></div>
+    <div id="status" class="status" role="status">Belum dijalankan. Pastikan sudah login sebagai Admin pada domain KARTU STOCK yang sama.</div>
+    <div id="metrics" class="metrics" hidden>
+      <div class="metric"><strong id="rootCount">0</strong><span>Root collections</span></div>
+      <div class="metric"><strong id="subCount">0</strong><span>Subcollections</span></div>
+      <div class="metric"><strong id="docCount">0</strong><span>Document paths checked</span></div>
+      <div class="metric"><strong id="missingCount">0</strong><span>Missing parent documents</span></div>
+    </div>
+  </section>
+  <section id="results" class="card" hidden>
+    <h2>2. Ringkasan Subcollection</h2>
+    <div class="table-wrap"><table><thead><tr><th>Collection path</th><th>Direct docs</th><th>Missing parents</th><th>Depth</th></tr></thead><tbody id="rows"></tbody></table></div>
+    <p id="scopeNote" class="small"></p>
+  </section>
+</main>
+<script src="/catalog-subcollection-inventory.js" defer></script>
+</body>
+</html>
