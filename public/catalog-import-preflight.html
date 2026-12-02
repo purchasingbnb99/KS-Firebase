@@ -44,8 +44,8 @@
 <main>
   <section class="header">
     <div class="row">
-      <div><h1>Import Catalog — Read-only Preflight</h1><p>Persiapan Full Import Catalog Reset & Fresh Start · KARTU STOCK</p></div>
-      <span class="badge">ADMIN ONLY · READ-ONLY</span>
+      <div><h1>Import Catalog — Read-only Preflight</h1><p>Persiapan Full Import Catalog Reset & Fresh Start · KARTU STOCK · Classifier correction</p></div>
+      <span class="badge">ADMIN ONLY · READ-ONLY · V1.0.1</span>
     </div>
     <div class="callout"><strong>Perhatian:</strong> halaman ini hanya membaca Firestore dan membuat paket ekspor di browser. Tidak ada tombol reset, penghapusan, archive-write, koreksi stok, atau perubahan Google Drive.</div>
     <div class="grid">
@@ -71,13 +71,13 @@
     <p id="resultText"></p>
     <div class="actions"><button id="downloadBtn" class="blue">Unduh paket ZIP preflight</button></div>
     <div id="fileList" class="filelist"></div>
-    <p class="small">ZIP berisi JSON mentah per koleksi, dependency manifest, Legacy SKU Crosswalk, foto dan supplier reference manifest, mixed/unresolved exception, dry-run candidate plan, summary, serta SHA-256 checksums.</p>
+    <p class="small">ZIP berisi JSON mentah per koleksi, dependency manifest, Legacy SKU Crosswalk, pemisahan orphan dan konflik SKU reuse, rekonsiliasi approval/request, foto dan supplier reference manifest, mixed/unresolved exception, dry-run candidate plan, summary, serta SHA-256 checksums.</p>
   </section>
 
   <section class="panel" style="margin-top:18px">
     <h2>3. Cakupan dan batasan</h2>
     <p><strong>Master Import:</strong> raw dokumen hanya untuk <code>origin=import</code>. Master Lokal hanya dicatat sebagai daftar pengecualian agar dapat membuktikan bahwa katalog Lokal tidak menjadi target.</p>
-    <p><strong>Mutasi dan pengajuan:</strong> seluruh dokumen dibaca dan diekspor untuk menemukan relasi eksplisit, kandidat Import, dokumen campuran, dan dokumen unresolved. Klasifikasi kandidat bukan persetujuan untuk memindah atau menghapusnya.</p>
+    <p><strong>Mutasi dan pengajuan:</strong> seluruh dokumen dibaca dan diekspor. Kandidat mutasi lama dipisahkan antara SKU yang sudah tidak aktif dan konflik SKU yang dipakai produk aktif berbeda. Approval Request juga direkonsiliasi per kelompok SKU/nama/kuantitas; hasilnya bukan foreign key karena request_id tidak tersimpan di mutasi.</p>
     <p><strong>Foto:</strong> hanya referensi yang tersimpan pada dokumen produk yang dicatat. File Google Drive tidak diunduh, dipindah, atau dihapus.</p>
     <p><strong>Supplier:</strong> source V1.5.4 yang diperiksa menggunakan field supplier di dokumen produk; tidak ditemukan koleksi Firestore khusus <code>suppliers</code>. Master gudang diekspor sebagai referensi.</p>
     <p><strong>Snapshot bulanan:</strong> hanya metadata referensi yang dibaca, bukan payload item lengkap. Tidak ada snapshot yang diubah.</p>
@@ -176,15 +176,20 @@
         ['Pengajuan', summary.collectionCounts.requests],
         ['Gudang', summary.collectionCounts.warehouses],
         ['Snapshot referensi', summary.collectionCounts.monthlyAssetSnapshots],
-        ['Mutasi Import kandidat', summary.orphanMutationCount],
+        ['Orphan tanpa SKU aktif', summary.orphanMutationCount],
+        ['Konflik SKU reuse', summary.legacyMutationSkuReuseConflictCount],
         ['Approval Import tanpa Request ID', summary.importApprovalOutboundWithoutRequestId],
+        ['Approval tanpa Request ID (total)', summary.approvalOutboundWithoutRequestId],
+        ['Grup approval/request cocok', `${summary.approvedRequestMutationReconciliation.exactQuantityGroups}/${summary.approvedRequestMutationReconciliation.groups}`],
+        ['Pasangan unik 1:1', summary.approvedRequestMutationReconciliation.uniqueOneToOneGroups],
+        ['Grup multi-item', summary.approvedRequestMutationReconciliation.multiDocumentGroups],
         ['SKU lama exact-name match', summary.legacyCrosswalk.uniqueExactNameMatches],
         ['SKU lama dipakai nama lain', summary.legacyCrosswalk.skuReuseWarnings],
         ['Unresolved', summary.unresolvedDocumentCount]
       ];
-      $('metrics').innerHTML = values.map(([label,value]) => `<div class="metric"><strong>${Number(value).toLocaleString('id-ID')}</strong><span>${label}</span></div>`).join('');
+      $('metrics').innerHTML = values.map(([label,value]) => { const display = typeof value === 'number' ? value.toLocaleString('id-ID') : String(value); return `<div class="metric"><strong>${display}</strong><span>${label}</span></div>`; }).join('');
       $('metrics').classList.remove('hidden');
-      $('resultText').textContent = `Preflight berhasil disusun. ${summary.collectionCounts.productsImport} master Import raw, ${summary.collectionCounts.mutations} mutasi, ${summary.collectionCounts.requests} pengajuan, ${summary.legacyCrosswalk.uniqueExactNameMatches} kecocokan nama manifest, ${summary.orphanMutationCount} mutasi kandidat. Tidak ada write/delete.`;
+      $('resultText').textContent = `Preflight V1.0.1 berhasil disusun. ${summary.collectionCounts.productsImport} master Import raw, ${summary.collectionCounts.mutations} mutasi, ${summary.collectionCounts.requests} pengajuan; ${summary.orphanMutationCount} kandidat tanpa SKU aktif dipisahkan dari ${summary.legacyMutationSkuReuseConflictCount} konflik SKU reuse. Rekonsiliasi approval/request: ${summary.approvedRequestMutationReconciliation.exactQuantityGroups}/${summary.approvedRequestMutationReconciliation.groups} grup cocok. Tidak ada write/delete.`;
       const names = Object.keys(latestPackage.files);
       $('fileList').innerHTML = names.map(name => `<div class="file">${name}</div>`).join('');
       $('resultPanel').classList.remove('hidden');

@@ -142,44 +142,160 @@ function buildLegacyCrosswalk(legacyProducts, currentProducts, excludedProducts 
   });
 }
 
-function classifyMutation(doc, maps, legacyBySku) {
+function attachRequestEvidence(row, requestLink) {
+  if (!requestLink) return row;
+  if (requestLink.evidence && !row.evidence.includes(requestLink.evidence)) {
+    row.evidence = [row.evidence, requestLink.evidence].filter(Boolean).join(';');
+  }
+  if (requestLink.reviewReason && !row.reviewReason.includes(requestLink.reviewReason)) {
+    row.reviewReason = [row.reviewReason, requestLink.reviewReason].filter(Boolean).join(' ');
+  }
+  return row;
+}
+
+function classifyMutation(doc, maps, legacyBySku, requestLinks = new Map()) {
   const data = decodeFirestoreDocument(doc.rawDocument || doc);
   const sku = asText(data.sku).toUpperCase();
   const name = asText(data.product_name || data.productName || data.name);
   const explicitId = asText(data.product_id || data.productId || data.product_ref || data.productRef || data.productDocumentId);
   const direct = explicitId ? maps.byId.get(explicitId) : null;
   const explicitOrigin = asText(data.origin || data.catalogOrigin).toLowerCase();
+  const docId = doc.documentId || getDocumentId(doc.rawDocument || doc);
+  const requestLink = requestLinks.get(docId) || null;
+  const make = (classification, details) => attachRequestEvidence(rowForDoc('mutations', doc, classification, details), requestLink);
+
   if ((direct && direct.origin === IMPORT_ORIGIN) || explicitOrigin === IMPORT_ORIGIN) {
-    return rowForDoc('mutations', doc, 'IMPORT_CONFIRMED', { evidence: direct ? 'EXPLICIT_PRODUCT_ID' : 'EXPLICIT_ORIGIN_IMPORT' });
+    return make('IMPORT_CONFIRMED', { evidence: direct ? 'EXPLICIT_PRODUCT_ID' : 'EXPLICIT_ORIGIN_IMPORT' });
   }
   if ((direct && direct.origin === LOCAL_ORIGIN) || explicitOrigin === LOCAL_ORIGIN) {
-    return rowForDoc('mutations', doc, 'LOCAL_CONFIRMED', { evidence: direct ? 'EXPLICIT_PRODUCT_ID' : 'EXPLICIT_ORIGIN_LOCAL' });
+    return make('LOCAL_CONFIRMED', { evidence: direct ? 'EXPLICIT_PRODUCT_ID' : 'EXPLICIT_ORIGIN_LOCAL' });
   }
   const legacy = legacyBySku.get(sku);
   if (legacy && normalizeProductName(legacy.product_name) === normalizeProductName(name)) {
-    return rowForDoc('mutations', doc, 'IMPORT_CANDIDATE', {
+    return make('IMPORT_CANDIDATE', {
       evidence: 'LEGACY_MANIFEST_SKU_AND_NAME_EXACT',
       reviewReason: 'SKU dan nama cocok dengan manifest Import lama; tidak ada Product ID langsung.'
     });
   }
   const importMatches = maps.importBySku.get(sku) || [];
   if (importMatches.length === 1 && normalizeProductName(importMatches[0].data.name) === normalizeProductName(name)) {
-    return rowForDoc('mutations', doc, 'IMPORT_CANDIDATE', {
+    return make('IMPORT_CANDIDATE', {
       evidence: 'CURRENT_IMPORT_SKU_AND_NAME_EXACT',
       reviewReason: 'SKU/nama cocok dengan master aktif tetapi mutasi tidak menyimpan Product ID.'
     });
   }
   const localMatches = maps.localBySku.get(sku) || [];
   if (localMatches.length === 1 && normalizeProductName(localMatches[0].name) === normalizeProductName(name)) {
-    return rowForDoc('mutations', doc, 'UNRESOLVED', {
+    return make('UNRESOLVED', {
       evidence: 'LOCAL_SKU_AND_NAME_CANDIDATE',
       reviewReason: 'Kandidat Lokal berdasarkan SKU/nama; tidak ada Product ID eksplisit.'
     });
   }
-  return rowForDoc('mutations', doc, 'UNRESOLVED', {
+  // A request-group match can corroborate an Import origin, but it is never
+  // promoted to a stored foreign-key relationship because legacy mutations
+  // do not carry request_id. Keep the result as a review-only candidate.
+  if (!explicitId && requestLink?.requestOrigin === IMPORT_ORIGIN) {
+    return make('IMPORT_CANDIDATE', {
+      evidence: 'APPROVED_IMPORT_REQUEST_GROUP_MATCH',
+      reviewReason: 'SKU, nama, dan kuantitas cocok dengan kelompok request Import berstatus approved; tidak ada request_id pada mutasi sehingga relasi tetap kandidat, bukan foreign key.'
+    });
+  }
+  return make('UNRESOLVED', {
     evidence: explicitId ? 'UNMATCHED_PRODUCT_ID' : 'NO_EXPLICIT_PRODUCT_LINK',
     reviewReason: 'Tidak ada hubungan yang cukup untuk menentukan katalog.'
   });
+}
+
+function quantityToken(value) {
+  if (value === null || value === undefined || value === '') return '';
+  const number = Number(value);
+  return Number.isFinite(number) ? String(number) : asText(value);
+}
+
+function buildRequestMutationReconciliation(mutations, requests) {
+  const mutationGroups = new Map();
+  const requestGroups = new Map();
+  const groupKey = (sku, name) => `${asText(sku).toUpperCase()}\u001f${normalizeProductName(name)}`;
+
+  for (const doc of mutations || []) {
+    const data = decodeFirestoreDocument(doc.rawDocument || doc);
+    if (asText(data.type).toLowerCase() !== 'outbound' || !/approval\s*request/i.test(asText(data.note))) continue;
+    const sku = asText(data.sku).toUpperCase();
+    const name = asText(data.product_name || data.productName || data.name);
+    if (!sku || !normalizeProductName(name)) continue;
+    const key = groupKey(sku, name);
+    if (!mutationGroups.has(key)) mutationGroups.set(key, []);
+    mutationGroups.get(key).push({ id: doc.documentId || getDocumentId(doc.rawDocument || doc), qty: quantityToken(data.change_qty), sku, name, data });
+  }
+
+  for (const doc of requests || []) {
+    const data = decodeFirestoreDocument(doc.rawDocument || doc);
+    if (asText(data.status).toLowerCase() !== 'approved') continue;
+    const origin = asText(data.origin || data.catalogOrigin).toLowerCase();
+    const sku = asText(data.sku).toUpperCase();
+    const name = asText(data.product_name || data.productName || data.name);
+    if (!sku || !normalizeProductName(name)) continue;
+    const key = groupKey(sku, name);
+    if (!requestGroups.has(key)) requestGroups.set(key, []);
+    requestGroups.get(key).push({ id: doc.documentId || getDocumentId(doc.rawDocument || doc), qty: quantityToken(data.qty), origin, sku, name, data });
+  }
+
+  const rows = [];
+  const requestLinks = new Map();
+  const keys = new Set([...mutationGroups.keys(), ...requestGroups.keys()]);
+  const stats = {
+    groups: 0, uniqueOneToOneGroups: 0, multiDocumentGroups: 0,
+    exactQuantityGroups: 0, mismatchGroups: 0, mutationOnlyGroups: 0,
+    requestOnlyGroups: 0, matchedMutationCount: 0, matchedRequestCount: 0,
+    byOrigin: { import: 0, lokal: 0 }
+  };
+
+  for (const key of [...keys].sort()) {
+    const mutationItems = mutationGroups.get(key) || [];
+    const requestItems = requestGroups.get(key) || [];
+    const sku = (mutationItems[0]?.data?.sku || requestItems[0]?.data?.sku || '').toString();
+    const name = mutationItems[0]?.name || requestItems[0]?.name || '';
+    const mutationQty = mutationItems.map(item => item.qty).sort();
+    const requestQty = requestItems.map(item => item.qty).sort();
+    const qtyMatch = mutationItems.length > 0 && requestItems.length > 0 &&
+      mutationQty.length === requestQty.length && mutationQty.every((qty, index) => qty === requestQty[index]);
+    const origins = [...new Set(requestItems.map(item => item.origin).filter(Boolean))].sort();
+    const allRequestsHaveSameOrigin = requestItems.length > 0 && requestItems.every(item => item.origin && item.origin === origins[0]);
+    const requestOrigin = allRequestsHaveSameOrigin && origins.length === 1 ? origins[0] : origins.length > 1 ? 'mixed' : '';
+    let matchStatus = 'NO_MATCH';
+    if (!mutationItems.length) { matchStatus = 'REQUEST_ONLY'; stats.requestOnlyGroups++; }
+    else if (!requestItems.length) { matchStatus = 'MUTATION_ONLY'; stats.mutationOnlyGroups++; }
+    else if (qtyMatch && (requestOrigin === IMPORT_ORIGIN || requestOrigin === LOCAL_ORIGIN)) {
+      matchStatus = mutationItems.length === 1 && requestItems.length === 1 ? 'MATCHED_UNIQUE_1_TO_1' : 'MATCHED_GROUP_QTY_MULTISET';
+      stats.exactQuantityGroups++;
+      stats.matchedMutationCount += mutationItems.length;
+      stats.matchedRequestCount += requestItems.length;
+      stats.byOrigin[requestOrigin] += mutationItems.length;
+      if (mutationItems.length === 1 && requestItems.length === 1) stats.uniqueOneToOneGroups++;
+      else stats.multiDocumentGroups++;
+      const evidence = matchStatus === 'MATCHED_UNIQUE_1_TO_1'
+        ? `APPROVED_${requestOrigin.toUpperCase()}_REQUEST_GROUP_MATCH_UNIQUE_1_TO_1`
+        : `APPROVED_${requestOrigin.toUpperCase()}_REQUEST_GROUP_MATCH_MULTISET`;
+      const reviewReason = matchStatus === 'MATCHED_UNIQUE_1_TO_1'
+        ? 'Kecocokan kelompok 1:1 berdasarkan SKU, nama, status approved, dan kuantitas; mutasi tetap tidak menyimpan request_id.'
+        : 'Kecocokan kelompok berdasarkan SKU, nama, status approved, dan multiset kuantitas; tidak dapat menetapkan foreign key per dokumen karena request_id tidak tersimpan.';
+      for (const mutation of mutationItems) requestLinks.set(mutation.id, { requestOrigin, matchStatus, evidence, reviewReason, requestDocumentIds: requestItems.map(item => item.id) });
+    } else if (mutationItems.length && requestItems.length) {
+      matchStatus = requestOrigin === 'mixed' ? 'MIXED_REQUEST_ORIGIN' : 'QUANTITY_OR_COUNT_MISMATCH';
+      stats.mismatchGroups++;
+    }
+    rows.push({
+      sku, normalizedProductName: normalizeProductName(name), requestOrigin,
+      approvedRequestCount: requestItems.length, approvalMutationCount: mutationItems.length,
+      requestQtyMultiset: requestQty.join(';'), mutationQtyMultiset: mutationQty.join(';'),
+      countsAndQtyMatch: qtyMatch ? 'YES' : 'NO', matchStatus,
+      requestDocumentIds: requestItems.map(item => item.id).join(';'),
+      mutationDocumentIds: mutationItems.map(item => item.id).join(';'),
+      linkageLimit: 'Kecocokan grup SKU + nama + status approved + kuantitas; bukan relasi foreign key karena request_id tidak tersimpan pada mutasi.'
+    });
+  }
+  stats.groups = rows.length;
+  return { rows, requestLinks, stats };
 }
 
 function classifyRequest(doc, maps, legacyBySku) {
@@ -398,9 +514,10 @@ export async function buildPreflightFiles(input) {
   const maps = { byId, importBySku, localBySku };
   const mutations = input.collections.mutations || [];
   const requests = input.collections.requests || [];
+  const requestReconciliation = buildRequestMutationReconciliation(mutations, requests);
   const warehouses = input.collections.warehouses || [];
   const snapshots = input.collections.monthlyAssetSnapshots || [];
-  const mutationRows = mutations.map(doc => classifyMutation(doc, maps, legacyBySku));
+  const mutationRows = mutations.map(doc => classifyMutation(doc, maps, legacyBySku, requestReconciliation.requestLinks));
   const requestRows = requests.map(doc => classifyRequest(doc, maps, legacyBySku));
   const productRows = currentProducts.map(product => ({
     collection: 'products', documentId: product.documentId,
@@ -427,19 +544,36 @@ export async function buildPreflightFiles(input) {
     if (currentLocal.some(product => normalizeProductName(product.name) === normalizeProductName(row.productName))) return true;
     return false;
   };
-  const orphanCandidateRows = mutationRows.filter(row => row.classification === 'IMPORT_CANDIDATE' && legacyBySku.has(row.sourceSku) && !currentSkuNameMatches(row));
+  const legacyMutationCandidateRows = mutationRows.filter(row =>
+    row.classification === 'IMPORT_CANDIDATE' && row.evidence.includes('LEGACY_MANIFEST_SKU_AND_NAME_EXACT')
+  );
+  const currentSkuExists = row => (maps.importBySku.get(row.sourceSku) || []).length > 0 || (maps.localBySku.get(row.sourceSku) || []).length > 0;
+  const orphanCandidateRows = legacyMutationCandidateRows.filter(row => !currentSkuExists(row));
+  const skuReuseConflictRows = legacyMutationCandidateRows.filter(row => currentSkuExists(row) && !currentSkuNameMatches(row)).map(row => {
+    const activeNames = [
+      ...(maps.importBySku.get(row.sourceSku) || []).map(product => asText(product.data.name)),
+      ...(maps.localBySku.get(row.sourceSku) || []).map(product => asText(product.name))
+    ].filter(Boolean);
+    return { ...row, currentActiveProductNames: activeNames.join(' | '), conflictType: 'LEGACY_SKU_REUSED_FOR_DIFFERENT_ACTIVE_PRODUCT_NAME' };
+  });
+  const activeSameNameLegacyMutationRows = legacyMutationCandidateRows.filter(row => currentSkuNameMatches(row));
   const photoRows = collectPhotoReferences(currentProducts);
   const supplierRows = collectSupplierReferences(currentProducts);
 
-  // Use the source raw note rather than inferred product text for Approval classification.
-  const importApprovalMissingRequestId = mutations.filter(doc => {
-    const data = decodeFirestoreDocument(doc.rawDocument);
-    const note = asText(data.note);
-    const requestId = asText(data.request_id || data.requestId);
-    const sku = asText(data.sku).toUpperCase();
-    const classified = mutationRows.find(row => row.documentId === (doc.documentId || getDocumentId(doc.rawDocument)));
-    return !requestId && data.type === 'outbound' && /approval\s*request/i.test(note) && classified && ['IMPORT_CONFIRMED', 'IMPORT_CANDIDATE'].includes(classified.classification);
+  const approvalMutations = mutations.filter(doc => {
+    const data = decodeFirestoreDocument(doc.rawDocument || doc);
+    return asText(data.type).toLowerCase() === 'outbound' && /approval\s*request/i.test(asText(data.note));
   });
+  const approvalWithoutRequestId = approvalMutations.filter(doc => {
+    const data = decodeFirestoreDocument(doc.rawDocument || doc);
+    return !asText(data.request_id || data.requestId);
+  });
+  const importApprovalMissingRequestId = approvalWithoutRequestId.filter(doc => {
+    const id = doc.documentId || getDocumentId(doc.rawDocument || doc);
+    const classified = mutationRows.find(row => row.documentId === id);
+    return classified && ['IMPORT_CONFIRMED', 'IMPORT_CANDIDATE'].includes(classified.classification);
+  });
+  const localApprovalMissingRequestId = approvalWithoutRequestId.filter(doc => requestReconciliation.requestLinks.get(doc.documentId || getDocumentId(doc.rawDocument || doc))?.requestOrigin === LOCAL_ORIGIN);
 
   const crosswalkCounts = {
     legacyImportProducts: crosswalk.length,
@@ -473,7 +607,7 @@ export async function buildPreflightFiles(input) {
     requests: requestRows.filter(row => ['IMPORT_CONFIRMED', 'IMPORT_CANDIDATE', 'MIXED_DOCUMENT'].includes(row.classification)).map(row => ({ collection: 'requests', documentId: row.documentId, classification: row.classification, decision: row.classification === 'MIXED_DOCUMENT' ? 'MANUAL_ITEM_LEVEL_REVIEW' : 'REVIEW_BEFORE_ARCHIVE' }))
   };
   const resetPlan = {
-    planVersion: '1.0.0',
+    planVersion: '1.0.1',
     mode: 'DRY_RUN_READ_ONLY',
     executable: false,
     warning: 'Ini adalah kandidat arsip, bukan daftar penghapusan yang disetujui. Tidak ada write/delete yang dilakukan.',
@@ -483,12 +617,14 @@ export async function buildPreflightFiles(input) {
     excludedLocalProductCount: localExcluded.filter(item => item.origin === 'lokal').length,
     mixedDocumentIds: mixedRows.map(row => row.documentId),
     unresolvedDocumentIds: unresolvedRows.map(row => ({ collection: row.collection, documentId: row.documentId, reason: row.reviewReason })),
-    orphanMutationCandidateIds: orphanCandidateRows.map(row => row.documentId)
+    orphanMutationCandidateIds: orphanCandidateRows.map(row => row.documentId),
+    legacySkuReuseConflictMutationIds: skuReuseConflictRows.map(row => row.documentId),
+    activeSameNameLegacyMutationIds: activeSameNameLegacyMutationRows.map(row => row.documentId)
   };
 
   const summary = {
     package: 'KARTU STOCK Full Import Reset — Read-only Preflight Export',
-    version: '1.0.0',
+    version: '1.0.1',
     mode: 'READ_ONLY',
     generatedAt,
     projectId: input.projectId || 'kartustock-8c988',
@@ -502,9 +638,15 @@ export async function buildPreflightFiles(input) {
     collectionCounts,
     classificationCounts,
     legacyCrosswalk: crosswalkCounts,
+    legacyMutationCandidateCount: legacyMutationCandidateRows.length,
     orphanMutationCount: orphanCandidateRows.length,
-    orphanMutationCountMeaning: 'Kandidat mutasi orphan dengan SKU/nama manifest Import lama dan tidak ada SKU aktif yang sama; tetap perlu review sumber.',
+    orphanMutationCountMeaning: 'Mutasi kandidat yang cocok dengan SKU/nama manifest Import lama dan SKU-nya tidak ditemukan pada katalog aktif; tetap perlu review sumber.',
+    legacyMutationSkuReuseConflictCount: skuReuseConflictRows.length,
+    legacyMutationSameSkuNameActiveCount: activeSameNameLegacyMutationRows.length,
+    approvalOutboundWithoutRequestId: approvalWithoutRequestId.length,
     importApprovalOutboundWithoutRequestId: importApprovalMissingRequestId.length,
+    localApprovalOutboundWithoutRequestId: localApprovalMissingRequestId.length,
+    approvedRequestMutationReconciliation: requestReconciliation.stats,
     mixedDocumentCount: mixedRows.length,
     unresolvedDocumentCount: unresolvedRows.length,
     photoReferenceCount: photoRows.length,
@@ -520,7 +662,8 @@ export async function buildPreflightFiles(input) {
       'Monthly Asset Snapshots are exported as reference metadata only; their full item payload is not included or modified.',
       'Supplier is embedded in product/request fields in the V1.5.4 client source; no dedicated suppliers collection was found in that source snapshot.',
       'Google Drive files are not downloaded or changed. Only product document references and IDs are inventoried.',
-      'The 14 orphan records are candidates; a name/SKU match is not proof of product identity.',
+      'Legacy mutation candidates are separated into no-current-SKU orphan candidates and active-SKU reuse conflicts; neither class proves product identity.',
+      'Approved request to mutation reconciliation is group-level by SKU, normalized name, approved status, and quantity; request_id is absent from mutations, so no foreign-key relationship is claimed.',
       'The 14 Nov photo manifest is a local-memory reference inventory and is not a verified Firestore backup.'
     ],
     collectionPages: input.pageStats || {}
@@ -539,6 +682,8 @@ export async function buildPreflightFiles(input) {
     'current-products-without-legacy-name-match.csv': toCsv(currentWithoutLegacyName, ['productId','currentSku','currentName','currentStockAtScan','origin','status','note']),
     'dependency-manifest.csv': toCsv(dependencyRows, ['collection','documentId','classification','sourceProductId','sourceSku','productName','origin','type','status','createdAt','evidence','reviewReason']),
     'orphan-mutation-candidates.csv': toCsv(orphanCandidateRows, ['collection','documentId','classification','sourceSku','productName','type','createdAt','evidence','reviewReason']),
+    'legacy-sku-reuse-mutation-conflicts.csv': toCsv(skuReuseConflictRows, ['collection','documentId','classification','sourceSku','productName','currentActiveProductNames','conflictType','type','createdAt','evidence','reviewReason']),
+    'approved-request-mutation-reconciliation.csv': toCsv(requestReconciliation.rows, ['sku','normalizedProductName','requestOrigin','approvedRequestCount','approvalMutationCount','requestQtyMultiset','mutationQtyMultiset','countsAndQtyMatch','matchStatus','requestDocumentIds','mutationDocumentIds','linkageLimit']),
     'mixed-document-exceptions.csv': toCsv(mixedRows, ['collection','documentId','classification','sourceProductId','sourceSku','productName','status','evidence','reviewReason']),
     'unresolved-documents.csv': toCsv(unresolvedRows, ['collection','documentId','classification','sourceProductId','sourceSku','productName','origin','type','status','createdAt','evidence','reviewReason']),
     'photo-reference-manifest.csv': toCsv(photoRows, ['productId','sku','productName','photoType','photoLabel','sourceType','driveFileId','sourceOmitted']),
@@ -551,7 +696,7 @@ export async function buildPreflightFiles(input) {
   files['SHA256SUMS.txt'] = checksums.join('\n') + '\n';
   const estimatedBytes = Object.values(files).reduce((sum, content) => sum + new TextEncoder().encode(content).byteLength, 0);
   if (estimatedBytes > MAX_EXPORT_FILE_BYTES * 4) throw new Error('Total export melewati 160 MB; gunakan preflight per subset collection.');
-  return { files, summary, crosswalk, dependencyRows, photoRows, supplierRows, mixedRows, unresolvedRows, archiveCandidates, estimatedBytes };
+  return { files, summary, crosswalk, dependencyRows, photoRows, supplierRows, mixedRows, unresolvedRows, archiveCandidates, orphanCandidateRows, skuReuseConflictRows, requestReconciliation, estimatedBytes };
 }
 
 export async function buildPreflightZip(files) {
