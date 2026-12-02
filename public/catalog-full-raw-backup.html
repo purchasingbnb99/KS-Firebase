@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>KARTU STOCK — Full Raw Firestore Backup</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, Segoe UI, Arial, sans-serif; background:#071426; color:#e6edf7; }
+    * { box-sizing:border-box; }
+    body { margin:0; padding:28px 16px; }
+    main { max-width:1120px; margin:auto; }
+    .card { background:#101e32; border:1px solid #2b3b52; border-radius:18px; padding:24px; margin-bottom:18px; box-shadow:0 12px 36px #0002; }
+    h1 { font-size:clamp(24px,4vw,36px); margin:0 0 8px; }
+    h2 { font-size:20px; margin:0 0 16px; }
+    p { color:#aebed3; line-height:1.65; }
+    .pill { display:inline-block; border:1px solid #167a4b; color:#8cf0b2; background:#04271c; padding:8px 12px; border-radius:999px; font-weight:700; font-size:12px; }
+    .warning { border-left:4px solid #e8a324; background:#30220b; color:#fbdc94; padding:14px 16px; border-radius:10px; line-height:1.55; margin-top:18px; }
+    .info { background:#152b45; border:1px solid #2c4b6c; padding:14px 16px; border-radius:10px; color:#c0d3ea; line-height:1.55; margin-top:12px; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; margin-top:18px; }
+    .metric { background:#162a43; border:1px solid #2c405b; border-radius:12px; padding:16px; }
+    .metric strong { display:block; font-size:28px; margin-bottom:6px; }
+    .metric span { color:#a9bad0; font-size:13px; }
+    button { border:0; border-radius:10px; padding:13px 18px; font-weight:700; cursor:pointer; background:#70e5a9; color:#052117; margin:8px 8px 0 0; }
+    button.secondary { background:#263b56; color:#e7eef8; border:1px solid #3c5573; }
+    button:disabled { opacity:.5; cursor:not-allowed; }
+    label { display:flex; gap:10px; align-items:flex-start; color:#d5dfeb; line-height:1.5; margin-top:16px; }
+    input { margin-top:4px; }
+    #progress { height:9px; background:#24354a; border-radius:999px; overflow:hidden; margin:16px 0; }
+    #bar { height:100%; width:0; background:#34d399; transition:width .2s; }
+    #status { border:1px solid #31506d; background:#0c1b2d; padding:14px; border-radius:10px; color:#b8cbe0; line-height:1.55; white-space:pre-wrap; }
+    #status.ok { border-color:#167a4b; background:#05271c; color:#9af0ba; }
+    #status.error { border-color:#9d3150; background:#310f1a; color:#ffc3d1; }
+    table { width:100%; border-collapse:collapse; margin-top:12px; }
+    th,td { text-align:left; padding:11px; border-bottom:1px solid #293b52; }
+    th { color:#9db3cd; font-size:13px; }
+    td { color:#e0e9f4; }
+    code { color:#b9d6ff; overflow-wrap:anywhere; }
+    .small { font-size:12px; color:#90a4be; }
+  </style>
+</head>
+<body>
+<main>
+  <section class="card">
+    <div style="display:flex;justify-content:space-between;gap:18px;align-items:center;flex-wrap:wrap">
+      <div>
+        <h1>Full Raw Firestore Backup</h1>
+        <p>KARTU STOCK · Archive & Restore Preparation · Stage 3</p>
+      </div>
+      <span class="pill">ADMIN ONLY · READ-ONLY · V1.0.0</span>
+    </div>
+    <div class="warning"><strong>PERINGATAN DATA SENSITIF:</strong> arsip ini berisi seluruh dokumen mentah produk Lokal dan Import, mutasi, request, serta warehouse. ZIP akan diunduh ke komputer Admin. Simpan secara privat dan jangan kirim ke pihak yang tidak berwenang.</div>
+    <div class="info"><strong>Cakupan yang sudah dipetakan:</strong> <code>products</code> (148), <code>mutations</code> (104), <code>requests</code> (76), <code>warehouses</code> (2). Stage 2 menemukan 0 subcollection. Ekspor menggunakan satu Firestore <code>readTime</code> untuk semua koleksi agar seluruh data berasal dari snapshot yang sama.</div>
+    <div class="grid">
+      <div class="metric"><strong>148</strong><span>Products — Lokal + Import</span></div>
+      <div class="metric"><strong>104</strong><span>Mutations</span></div>
+      <div class="metric"><strong>76</strong><span>Requests</span></div>
+      <div class="metric"><strong>2</strong><span>Warehouses</span></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>1. Jalankan Full Raw Backup</h2>
+    <p>Backend memverifikasi ulang daftar root collection dan jumlah dokumen pada satu readTime. Jika cakupan atau jumlah berbeda dari inventaris, proses dibatalkan. Setiap halaman hanya membaca maksimal 2 dokumen dan mempertahankan format Firestore REST asli.</p>
+    <label><input id="confirmSensitive" type="checkbox"> Saya memahami ZIP berisi data bisnis mentah seluruh katalog dan transaksi, dan saya akan menyimpannya secara privat di komputer yang aman.</label>
+    <div style="margin-top:12px">
+      <button id="startBtn">Mulai Full Raw Backup Read-only</button>
+      <button id="clearBtn" class="secondary">Bersihkan hasil lokal</button>
+    </div>
+    <div id="progress"><div id="bar"></div></div>
+    <div id="status" role="status" aria-live="polite">Belum dijalankan. Pastikan Anda login sebagai Admin pada domain KARTU STOCK yang sama.</div>
+  </section>
+
+  <section class="card">
+    <h2>2. Ringkasan hasil backup</h2>
+    <table>
+      <thead><tr><th>Collection</th><th>Baseline</th><th>Diekspor</th><th>Raw chunks</th><th>Status</th></tr></thead>
+      <tbody id="results"><tr><td colspan="5" class="small">Belum ada hasil.</td></tr></tbody>
+    </table>
+    <div class="info small">ZIP adalah arsip JSON mentah Firestore REST untuk verifikasi dan restore tool tahap berikutnya. Ini bukan file native managed-export yang dapat langsung diimpor melalui menu Import/Export Firestore Console. Rules, indexes, Authentication users, Cloud Storage bytes, Google Drive files, dan Vercel environment variables tidak termasuk.</div>
+  </section>
+</main>
+<script type="module" src="/catalog-full-raw-backup.js"></script>
+</body>
+</html>
