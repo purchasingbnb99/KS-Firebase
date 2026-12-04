@@ -1,7 +1,11 @@
 {
-  "name": "kartu-stock-drive-api",
-  "private": true,
-  "engines": {
-    "node": "22.x"
-  }
+    "name":  "kartu-stock-drive-api",
+    "private":  true,
+    "engines":  {
+                    "node":  "22.x"
+                },
+    "dependencies":  {
+                         "@vercel/oidc":  "^5.0.0",
+                         "google-auth-library":  "^11.3.4"
+                     }
 }

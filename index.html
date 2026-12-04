@@ -1070,7 +1070,12 @@
             <span class="flex items-center gap-2.5"><i class="fa-solid fa-receipt text-sm text-cyan-400"></i> Histori Mutasi</span>
           </button>
 
-          <button onclick="switchTab('report')" id="nav-report" class="nav-btn w-full flex items-center justify-between px-3 py-2 rounded-xl transition text-slate-400 hover:bg-slate-800 hover:text-white">
+          <div class="admin-only role-hidden">
+            <button onclick="switchTab('legacy-archive')" id="nav-legacy-archive" class="nav-btn w-full flex items-center justify-between px-3 py-2 rounded-xl transition text-slate-400 hover:bg-slate-800 hover:text-white">
+              <span class="flex items-center gap-2.5"><i class="fa-solid fa-box-archive text-sm text-amber-300"></i> Arsip Legacy Import</span>
+              <span id="badge-legacy-archive-count" class="bg-slate-800 px-2 py-0.5 rounded-full text-[9px] font-mono text-slate-300">—</span>
+            </button>
+          </div>          <button onclick="switchTab('report')" id="nav-report" class="nav-btn w-full flex items-center justify-between px-3 py-2 rounded-xl transition text-slate-400 hover:bg-slate-800 hover:text-white">
             <span class="flex items-center gap-2.5"><i class="fa-solid fa-print text-sm text-rose-400"></i> Cetak Laporan</span>
           </button>
           <div class="admin-only role-hidden">
@@ -1524,7 +1529,34 @@
           </div>
         </section>
 
-        <section id="tab-report-view" class="tab-view hidden space-y-6">
+        <section id="tab-legacy-archive-view" class="tab-view hidden space-y-4">
+          <div class="bg-slate-900 rounded-2xl shadow-sm border border-slate-800 p-5 space-y-4">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+              <div>
+                <h3 class="font-bold text-white text-base flex items-center gap-2"><i class="fa-solid fa-box-archive text-amber-300"></i> Arsip Legacy Import</h3>
+                <p class="text-xs text-slate-400 mt-1">Salinan dokumen lama disimpan utuh di <code>legacyImportResetArchive</code>. Halaman ini hanya membaca arsip; tidak ada edit, hapus, atau restore.</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <span id="legacy-archive-status" class="text-[10px] text-slate-400" aria-live="polite">Arsip belum dimuat.</span>
+                <button type="button" onclick="loadLegacyImportArchive(true)" class="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-2 rounded-xl text-xs font-bold border border-slate-700"><i class="fa-solid fa-rotate mr-1"></i> Muat Ulang</button>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 xl:grid-cols-4 gap-2">
+              <div class="rounded-xl border border-slate-800 bg-slate-950 p-3"><div class="text-[10px] uppercase text-slate-500 font-bold">Total Arsip</div><div id="legacy-archive-total" class="text-2xl font-black text-white tabular-nums">—</div></div>
+              <div class="rounded-xl border border-slate-800 bg-slate-950 p-3"><div class="text-[10px] uppercase text-slate-500 font-bold">Produk Legacy</div><div id="legacy-archive-products" class="text-2xl font-black text-sky-300 tabular-nums">—</div></div>
+              <div class="rounded-xl border border-slate-800 bg-slate-950 p-3"><div class="text-[10px] uppercase text-slate-500 font-bold">Request Legacy</div><div id="legacy-archive-requests" class="text-2xl font-black text-amber-300 tabular-nums">—</div></div>
+              <div class="rounded-xl border border-slate-800 bg-slate-950 p-3"><div class="text-[10px] uppercase text-slate-500 font-bold">Mutasi Legacy</div><div id="legacy-archive-mutations" class="text-2xl font-black text-emerald-300 tabular-nums">—</div></div>
+            </div>
+            <div class="rounded-xl border border-emerald-900/70 bg-emerald-950/30 px-3 py-2 text-[11px] text-emerald-200"><i class="fa-solid fa-shield-halved mr-1"></i> Arsip bersifat read-only. Data sumber disimpan dalam field <code>sourceFields</code> dengan tipe Firestore aslinya. Ledger aktif hanya membaca koleksi <code>mutations</code>.</div>
+            <div class="flex flex-col sm:flex-row gap-2 print:hidden">
+              <div class="relative flex-1"><i class="fa-solid fa-magnifying-glass absolute left-3 top-2.5 text-slate-500 text-xs"></i><input id="legacy-archive-search" type="text" oninput="renderLegacyArchiveTable()" placeholder="Cari ID, SKU, nama barang, PO, catatan..." class="w-full pl-9 pr-3 py-2 text-xs bg-slate-950 text-white border border-slate-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400" /></div>
+              <select id="legacy-archive-source-filter" onchange="renderLegacyArchiveTable()" class="py-2 px-3 text-xs bg-slate-950 text-white border border-slate-800 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-400"><option value="all">Semua Jenis Arsip</option><option value="products">Produk Legacy</option><option value="requests">Request Legacy</option><option value="mutations">Mutasi Legacy</option></select>
+            </div>
+            <div class="flex items-center justify-between gap-2"><h4 class="font-bold text-white text-sm">Daftar Dokumen Arsip</h4><span id="legacy-archive-filter-count" class="text-[10px] font-bold text-slate-500">0 dokumen</span></div>
+            <div class="overflow-x-auto rounded-xl border border-slate-800"><table class="w-full min-w-[1050px] text-left text-xs text-slate-300"><thead class="bg-slate-950 font-bold uppercase text-slate-400 border-b border-slate-800"><tr><th class="p-3">Diarsipkan</th><th class="p-3">Jenis</th><th class="p-3">ID Sumber</th><th class="p-3">SKU / Kode</th><th class="p-3">Nama / Ringkasan</th><th class="p-3">Info</th><th class="p-3">Kelas Arsip</th><th class="p-3">Data Mentah</th></tr></thead><tbody id="legacy-archive-tbody" class="divide-y divide-slate-800"><tr><td colspan="8" class="p-6 text-center text-slate-500">Pilih menu arsip untuk memuat dokumen.</td></tr></tbody></table></div>
+            <p class="text-[10px] text-slate-500">Catatan: arsip ini bukan katalog aktif. Perubahan pada arsip tidak memengaruhi stok, kartu stok, approval, atau request aktif.</p>
+          </div>
+        </section>        <section id="tab-report-view" class="tab-view hidden space-y-6">
           <div class="print:hidden bg-slate-900 p-4 rounded-2xl shadow-sm border border-slate-800">
             <div class="grid grid-cols-1 xl:grid-cols-[max-content_minmax(0,1fr)_max-content] gap-x-3 gap-y-2 items-start">
               <span class="text-xs font-bold text-slate-300 self-center">Filter Laporan:</span>
@@ -2526,6 +2558,9 @@
     let requests = JSON.parse(localStorage.getItem('app_requests')) || [];
 
     let currentRole = 'user';
+    let legacyArchiveDocs = [];
+    let legacyArchiveLoaded = false;
+    let legacyArchiveLoading = false;
     let isAdminAuthenticated = false;
     let currentTab = 'dashboard';
     let reportFilter = 'all';
@@ -3628,6 +3663,7 @@
       if (currentTab === 'approval') renderApprovalTable();
       if (currentTab === 'transfer') renderWarehouseCards();
       if (currentTab === 'mutasi') renderMutasiTable();
+      if (currentTab === 'legacy-archive') renderLegacyArchiveTable();
       if (currentTab === 'report') renderReportTable();
       if (currentTab === 'report-pengajuan') renderReportPengajuanTable();
       if (currentTab === 'photo-audit' && photoMigrationManifest) renderPhotoMigrationAudit(photoMigrationManifest);
@@ -3749,7 +3785,7 @@
           badgeStatus.className = "text-[9px] font-bold text-amber-300 bg-amber-950/80 px-1.5 py-0.5 rounded border border-amber-500/30";
         }
         adminElements.forEach(el => el.classList.add('role-hidden'));
-        if (['inbound', 'approval', 'adjustment', 'transfer', 'photo-audit', 'monthly-asset'].includes(currentTab)) {
+        if (['inbound', 'approval', 'adjustment', 'transfer', 'photo-audit', 'monthly-asset', 'legacy-archive'].includes(currentTab)) {
           switchTab('dashboard');
         }
       }
@@ -3759,7 +3795,7 @@
 
     function switchTab(tabId) {
       closeMobileSidebar();
-      const adminTabs = ['inbound', 'approval', 'adjustment', 'transfer', 'photo-audit', 'monthly-asset'];
+      const adminTabs = ['inbound', 'approval', 'adjustment', 'transfer', 'photo-audit', 'monthly-asset', 'legacy-archive'];
       if (adminTabs.includes(tabId) && currentRole !== 'admin') {
         showToast('Akses Ditolak: Fitur ini khusus Admin!', 'error');
         switchTab('dashboard');
@@ -3789,6 +3825,7 @@
         adjustment: '⚖️ Stock Adjustment Opname',
         transfer: '🏢 Kelola Master & Transfer Gudang',
         mutasi: '📋 Ledger Histori Mutasi',
+        'legacy-archive': '🗄️ Arsip Legacy Import',
         report: '🖨️ Pusat Cetak Laporan Perusahaan',
         'report-pengajuan': '<i class="fa-solid fa-file-lines text-amber-400"></i> Laporan Pengajuan Barang',
         'photo-audit': '<i class="fa-solid fa-images text-cyan-400"></i> Smart Photo Management',
@@ -3808,6 +3845,7 @@
       refreshCurrentView();
       if (tabId === 'photo-audit') runPhotoMigrationAudit();
       if (tabId === 'monthly-asset') loadMonthlyAssetSnapshot();
+      if (tabId === 'legacy-archive') loadLegacyImportArchive();
     }
 
     function toggleSelectAllLowStock(masterCheckbox) {
@@ -6600,6 +6638,72 @@
       }
     }
 
+    // KARTU STOCK - Legacy Archive Viewer V1.0.0 (read-only; no Firestore writes)
+    function legacyArchivePick(fields, keys) {
+      const source = fields && typeof fields === 'object' ? fields : {};
+      for (const key of keys) { const value = source[key]; if (value !== undefined && value !== null && value !== '') return value; }
+      return '';
+    }
+    function legacyArchiveDisplayDate(value) {
+      if (!value) return '-';
+      try { const date = value && typeof value.toDate === 'function' ? value.toDate() : new Date(value); if (Number.isNaN(date.getTime())) return String(value); return date.toLocaleString('id-ID', { year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit' }); }
+      catch (_) { return String(value); }
+    }
+    function legacyArchiveSourceLabel(source) { if (source === 'products') return 'Produk'; if (source === 'requests') return 'Request'; if (source === 'mutations') return 'Mutasi'; return source || 'Tidak dikenal'; }
+
+    async function loadLegacyImportArchive(force = false) {
+      if (currentRole !== 'admin' || !isAdminAuthenticated) { showToast('Arsip Legacy hanya dapat dibuka oleh Admin.', 'error'); return; }
+      if (legacyArchiveLoading) return;
+      if (legacyArchiveLoaded && !force) { renderLegacyArchiveTable(); return; }
+      legacyArchiveLoading = true; setElementText('legacy-archive-status', 'Memverifikasi sesi Admin dan membaca arsip melalui server...');
+      setElementHTML('legacy-archive-tbody', '<tr><td colspan="8" class="p-6 text-center text-slate-400"><i class="fa-solid fa-spinner fa-spin mr-2"></i>Memuat arsip...</td></tr>');
+      try {
+        const response = await fetch('/api/legacy-import-archive', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'list' })
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || !result.ok) {
+          const error = new Error(result.error || 'Legacy Archive API gagal membaca arsip.');
+          error.code = result.code || 'LEGACY_ARCHIVE_API_FAILED';
+          error.status = response.status;
+          throw error;
+        }
+        if (!Array.isArray(result.documents) || result.summary?.total !== 169 || result.summary?.products !== 52 || result.summary?.requests !== 47 || result.summary?.mutations !== 70) {
+          throw new Error('Manifest arsip tidak cocok dengan 52 produk, 47 request, dan 70 mutasi. Data tidak ditampilkan.');
+        }
+        legacyArchiveDocs = result.documents.map(doc => ({ _archiveDocId: doc.archiveDocumentId, ...doc }));
+        legacyArchiveDocs.sort((a,b) => { const av=new Date(a.archivedAt||0).getTime(); const bv=new Date(b.archivedAt||0).getTime(); return (Number.isFinite(bv)?bv:0)-(Number.isFinite(av)?av:0); });
+        legacyArchiveLoaded = true; renderLegacyArchiveTable();
+        setElementText('legacy-archive-status', `Arsip termuat melalui server Admin: ${legacyArchiveDocs.length}/169 dokumen.`);
+        setElementText('badge-legacy-archive-count', String(legacyArchiveDocs.length));
+      } catch (error) {
+        console.error('Gagal memuat Legacy Archive melalui API:', error?.code || error);
+        setElementText('legacy-archive-status', error?.status === 401 || error?.status === 403 ? 'Akses server ditolak. Pastikan sesi Admin aktif.' : 'Gagal membaca arsip melalui API server. Periksa konfigurasi Vercel dan IAM.');
+        setElementHTML('legacy-archive-tbody', `<tr><td colspan="8" class="p-6 text-center text-rose-300">${escapeHtmlAttribute(error?.message || 'Gagal membaca arsip.')}</td></tr>`);
+        showToast('Tidak dapat membaca Legacy Archive melalui API server.', 'error');
+      } finally { legacyArchiveLoading = false; }
+    }
+
+    function renderLegacyArchiveTable() {
+      const searchEl=document.getElementById('legacy-archive-search'); const sourceEl=document.getElementById('legacy-archive-source-filter');
+      const search=searchEl?searchEl.value.trim().toLowerCase():''; const sourceFilter=sourceEl?sourceEl.value:'all';
+      const counts={products:0,requests:0,mutations:0};
+      legacyArchiveDocs.forEach(doc=>{const source=String(doc.sourceCollection||'').toLowerCase();if(Object.prototype.hasOwnProperty.call(counts,source))counts[source]++;});
+      setElementText('legacy-archive-total',String(legacyArchiveDocs.length));setElementText('legacy-archive-products',String(counts.products));setElementText('legacy-archive-requests',String(counts.requests));setElementText('legacy-archive-mutations',String(counts.mutations));
+      const filtered=legacyArchiveDocs.filter(doc=>{const source=String(doc.sourceCollection||'').toLowerCase();if(sourceFilter!=='all'&&source!==sourceFilter)return false;if(!search)return true;const fields=doc.sourceFields&&typeof doc.sourceFields==='object'?doc.sourceFields:{};return [doc._archiveDocId,doc.sourceDocumentId,doc.sourceDocumentName,doc.archiveClass,doc.reconciliationEvidence,JSON.stringify(fields)].map(v=>String(v??'').toLowerCase()).join(' ').includes(search);});
+      setElementText('legacy-archive-filter-count',`${filtered.length} dari ${legacyArchiveDocs.length} dokumen`);
+      if(!legacyArchiveLoaded){setElementHTML('legacy-archive-tbody','<tr><td colspan="8" class="p-6 text-center text-slate-500">Arsip belum dimuat.</td></tr>');return;}
+      if(filtered.length===0){setElementHTML('legacy-archive-tbody','<tr><td colspan="8" class="p-6 text-center text-slate-500">Tidak ada dokumen arsip yang cocok dengan filter.</td></tr>');return;}
+      const rows=filtered.map(doc=>{const fields=doc.sourceFields&&typeof doc.sourceFields==='object'?doc.sourceFields:{};const source=String(doc.sourceCollection||'').toLowerCase();
+        const sku=legacyArchivePick(fields,['sku','barcode','item_sku','product_sku','code']);const name=legacyArchivePick(fields,['product_name','name','productName','item_name','title','description']);
+        const type=legacyArchivePick(fields,['type','status','origin']);const qty=legacyArchivePick(fields,['change_qty','quantity','qty','requested_qty']);const note=legacyArchivePick(fields,['note','remarks','description']);
+        const operator=legacyArchivePick(fields,['operator','requested_by','user','created_by']);const info=[type!==''?String(type):'',qty!==''?`Qty ${qty}`:'',operator!==''?String(operator):''].filter(Boolean).join(' • ');
+        return `<tr class="hover:bg-slate-800/50 align-top"><td class="p-3 whitespace-nowrap text-slate-400">${escapeHtmlAttribute(legacyArchiveDisplayDate(doc.archivedAt))}</td><td class="p-3 font-bold text-slate-200">${escapeHtmlAttribute(legacyArchiveSourceLabel(source))}</td><td class="p-3 font-mono text-slate-300">${escapeHtmlAttribute(doc.sourceDocumentId||doc._archiveDocId||'-')}</td><td class="p-3 font-mono font-bold text-white">${escapeHtmlAttribute(sku||'-')}</td><td class="p-3 text-slate-200 min-w-[220px]">${escapeHtmlAttribute(name||(source==='mutations'?note:'')||'-')}</td><td class="p-3 text-slate-400">${escapeHtmlAttribute(info||'-')}</td><td class="p-3 text-[10px] text-amber-200">${escapeHtmlAttribute(doc.archiveClass||'-')}</td><td class="p-3"><details class="max-w-[360px]"><summary class="cursor-pointer text-cyan-300 font-bold">Lihat sourceFields</summary><pre class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-950 p-2 text-[10px] text-slate-300">${escapeHtmlAttribute(JSON.stringify(fields,null,2)||'{}')}</pre></details></td></tr>`;
+      }).join('');setElementHTML('legacy-archive-tbody',rows);
+    }
     function getFilteredMutations() {
       const searchEl = document.getElementById('mutasi-search');
       const typeEl = document.getElementById('mutasi-type-filter');
