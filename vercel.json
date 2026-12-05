@@ -1,0 +1,21 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    {
+      "source": "/api/catalog-archive-inventory",
+      "destination": "/api/catalog-tools?__catalogTool=archive-inventory"
+    },
+    {
+      "source": "/api/catalog-full-raw-backup",
+      "destination": "/api/catalog-tools?__catalogTool=full-raw-backup"
+    },
+    {
+      "source": "/api/catalog-import-preflight",
+      "destination": "/api/catalog-tools?__catalogTool=import-preflight"
+    },
+    {
+      "source": "/api/catalog-subcollection-inventory",
+      "destination": "/api/catalog-tools?__catalogTool=subcollection-inventory"
+    }
+  ]
+}

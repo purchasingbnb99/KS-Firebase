@@ -1,7 +1,6 @@
-node_modules/
-backups/
-.vercel/
-.env
+﻿backups/
 .env.*
-!.env.example
 npm-debug.log*
+.vercel/
+!.env.example
+.env*

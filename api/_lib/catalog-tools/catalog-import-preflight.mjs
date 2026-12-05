@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import driveService from './_lib/drive-service.mjs';
+import driveService from '../drive-service.mjs';
 
 const { env, readSession, originMatchesRequest, sendJson } = driveService;
 const PROJECT_ID = 'kartustock-8c988';

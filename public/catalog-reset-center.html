@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow">
+  <title>KARTU STOCK — Reset Katalog Import</title>
+  <style>
+    :root { color-scheme: dark; font-family: Inter, "Segoe UI", Arial, sans-serif; background:#07111f; color:#e5edf7; }
+    * { box-sizing:border-box; }
+    body { margin:0; padding:24px 14px 48px; }
+    main { width:min(1060px,100%); margin:0 auto; }
+    .card { background:#101e32; border:1px solid #2b3b52; border-radius:16px; padding:20px; margin-bottom:16px; }
+    h1 { margin:0 0 6px; font-size:clamp(24px,4vw,34px); }
+    h2 { margin:0 0 10px; font-size:16px; }
+    p { line-height:1.55; }
+    .muted { color:#9aaac0; }
+    .warning { background:#3a2411; border:1px solid #a16207; color:#fde68a; padding:12px; border-radius:12px; }
+    .success { color:#86efac; }
+    .danger { color:#fda4af; }
+    .stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; }
+    .stat { background:#071426; border:1px solid #26364d; border-radius:12px; padding:12px; }
+    .stat strong { display:block; font-size:25px; font-variant-numeric:tabular-nums; }
+    .stat span { color:#9aaac0; font-size:11px; }
+    button, input { font:inherit; }
+    button { border:0; border-radius:10px; padding:11px 15px; font-weight:750; cursor:pointer; }
+    button:disabled { opacity:.45; cursor:not-allowed; }
+    .primary { color:#07111f; background:#fb923c; }
+    .secondary { color:#e5edf7; background:#334155; }
+    .danger-button { color:white; background:#be123c; }
+    input { width:min(440px,100%); background:#071426; border:1px solid #475569; color:white; border-radius:10px; padding:11px 12px; }
+    .row { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+    .status { padding:12px; border-radius:10px; background:#071426; border:1px solid #26364d; white-space:pre-wrap; overflow-wrap:anywhere; }
+    .table-wrap { overflow:auto; border:1px solid #26364d; border-radius:12px; }
+    table { width:100%; border-collapse:collapse; min-width:620px; font-size:12px; }
+    th,td { padding:9px 11px; border-bottom:1px solid #26364d; text-align:left; }
+    th { position:sticky; top:0; background:#071426; color:#9aaac0; }
+    code { color:#fdba74; }
+    .hidden { display:none !important; }
+    @media (max-width:680px) { body { padding:12px 9px 32px; } .card { padding:15px; } .stats { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  </style>
+</head>
+<body>
+<main>
+  <section class="card">
+    <div class="muted" style="font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase">KARTU STOCK · ADMIN CENTER</div>
+    <h1>Reset Katalog Import</h1>
+    <p class="muted">Mengeluarkan hanya 52 produk lama dengan <code>origin=import</code> dari katalog aktif. Aplikasi dan data operasional lain tetap dipertahankan.</p>
+    <div class="warning"><strong>Perhatian:</strong> proses final mengarsipkan 52 dokumen mentah dan menghapus dokumen produk aktif dalam satu transaksi Firestore. Foto Google Drive tidak disentuh. Request, mutasi, produk Lokal, dan warehouse tidak menjadi target.</div>
+  </section>
+
+  <section id="access-card" class="card">
+    <h2>Memverifikasi sesi Admin</h2>
+    <div id="access-status" class="status">Memeriksa sesi Admin server…</div>
+    <p class="muted" style="font-size:12px">Bila belum login, buka KARTU STOCK di tab utama, login sebagai Admin, lalu buka Reset Katalog dari menu Admin.</p>
+    <a href="/" style="color:#fdba74">Kembali ke KARTU STOCK</a>
+  </section>
+
+  <section id="reset-app" class="hidden">
+    <section class="card">
+      <h2>Ruang lingkup yang dilindungi</h2>
+      <div class="stats">
+        <div class="stat"><strong>52</strong><span>Produk Import · target</span></div>
+        <div class="stat"><strong>96</strong><span>Produk Lokal · dipertahankan</span></div>
+        <div class="stat"><strong>104</strong><span>Mutasi · dipertahankan</span></div>
+        <div class="stat"><strong>76</strong><span>Request · dipertahankan</span></div>
+      </div>
+      <p class="muted" style="font-size:12px">Warehouse: 2 dipertahankan. Akun Admin/Staff, lisensi, konfigurasi, dan file Google Drive tidak diubah.</p>
+    </section>
+
+    <section class="card">
+      <h2>1. Preview data aktual</h2>
+      <p class="muted" style="font-size:12px">Server memeriksa jumlah empat koleksi, origin, 52 ID target yang telah diaudit, SKU, nama, dan versi setiap dokumen. Preview berlaku 15 menit.</p>
+      <div class="row"><button id="preview-button" class="primary" type="button">Preview 52 Produk Import</button><span id="preview-summary" class="muted" style="font-size:12px"></span></div>
+      <div id="preview-status" class="status" style="margin-top:12px">Preview belum dijalankan.</div>
+      <div id="candidate-section" class="hidden" style="margin-top:14px">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px"><strong>Daftar produk yang akan direset</strong><span id="candidate-count" class="muted"></span></div>
+        <div class="table-wrap"><table><thead><tr><th>No.</th><th>SKU</th><th>Nama Produk</th><th>ID Dokumen</th></tr></thead><tbody id="candidate-body"></tbody></table></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>2. Arsipkan dan reset katalog</h2>
+      <p class="muted" style="font-size:12px">Tindakan hanya aktif setelah Preview berhasil. Dokumen arsip menyimpan seluruh field Firestore mentah, termasuk metadata dan referensi foto. Arsip dibuat dan 52 produk dihapus secara atomik; bila transaksi gagal, keduanya tidak diterapkan.</p>
+      <label for="confirmation" style="display:block;font-size:12px;margin:12px 0 7px">Ketik kode konfirmasi persis:</label>
+      <input id="confirmation" autocomplete="off" spellcheck="false" placeholder="RESET-KATALOG-IMPORT-52" disabled>
+      <div class="row" style="margin-top:12px">
+        <button id="execute-button" class="danger-button" type="button" disabled>Arsipkan & Reset 52 Produk</button>
+        <button id="clear-button" class="secondary" type="button">Bersihkan Preview</button>
+      </div>
+      <div id="execute-status" class="status" style="margin-top:12px">Belum ada operasi reset.</div>
+    </section>
+  </section>
+</main>
+<script src="/catalog-reset-center.js" defer></script>
+</body>
+</html>

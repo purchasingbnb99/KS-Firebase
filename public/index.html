@@ -1075,7 +1075,14 @@
               <span class="flex items-center gap-2.5"><i class="fa-solid fa-box-archive text-sm text-amber-300"></i> Arsip Legacy Import</span>
               <span id="badge-legacy-archive-count" class="bg-slate-800 px-2 py-0.5 rounded-full text-[9px] font-mono text-slate-300">—</span>
             </button>
-          </div>          <button onclick="switchTab('report')" id="nav-report" class="nav-btn w-full flex items-center justify-between px-3 py-2 rounded-xl transition text-slate-400 hover:bg-slate-800 hover:text-white">
+          </div>
+          <div class="admin-only role-hidden">
+            <a href="/catalog-reset-center.html" target="_blank" rel="noopener noreferrer" id="nav-catalog-reset" class="nav-btn w-full flex items-center justify-between px-3 py-2 rounded-xl transition text-slate-400 hover:bg-slate-800 hover:text-white">
+              <span class="flex items-center gap-2.5"><i class="fa-solid fa-broom text-sm text-rose-400"></i> Reset Data Awal</span>
+              <span class="bg-rose-950/70 px-2 py-0.5 rounded-full text-[9px] font-bold text-rose-300">ADMIN</span>
+            </a>
+          </div>
+          <button onclick="switchTab('report')" id="nav-report" class="nav-btn w-full flex items-center justify-between px-3 py-2 rounded-xl transition text-slate-400 hover:bg-slate-800 hover:text-white">
             <span class="flex items-center gap-2.5"><i class="fa-solid fa-print text-sm text-rose-400"></i> Cetak Laporan</span>
           </button>
           <div class="admin-only role-hidden">
