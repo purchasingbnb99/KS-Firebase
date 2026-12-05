@@ -1039,7 +1039,7 @@
             <span class="flex items-center gap-2.5"><i class="fa-solid fa-file-lines text-sm text-amber-400"></i> Laporan Pengajuan</span>
           </button>
 
-          <div class="admin-only role-hidden">
+          <div class="admin-only role-hidden" hidden>
             <button onclick="switchTab('photo-audit')" id="nav-photo-audit" class="nav-btn w-full flex items-center justify-between px-3 py-2 rounded-xl transition text-slate-400 hover:bg-slate-800 hover:text-white">
               <span class="flex items-center gap-2.5"><i class="fa-solid fa-images text-sm text-cyan-400"></i> Smart Photo Management</span>
             </button>
@@ -1070,17 +1070,11 @@
             <span class="flex items-center gap-2.5"><i class="fa-solid fa-receipt text-sm text-cyan-400"></i> Histori Mutasi</span>
           </button>
 
-          <div class="admin-only role-hidden">
+          <div class="admin-only role-hidden" hidden>
             <button onclick="switchTab('legacy-archive')" id="nav-legacy-archive" class="nav-btn w-full flex items-center justify-between px-3 py-2 rounded-xl transition text-slate-400 hover:bg-slate-800 hover:text-white">
               <span class="flex items-center gap-2.5"><i class="fa-solid fa-box-archive text-sm text-amber-300"></i> Arsip Legacy Import</span>
               <span id="badge-legacy-archive-count" class="bg-slate-800 px-2 py-0.5 rounded-full text-[9px] font-mono text-slate-300">—</span>
             </button>
-          </div>
-          <div class="admin-only role-hidden">
-            <a href="/catalog-reset-center.html" target="_blank" rel="noopener noreferrer" id="nav-catalog-reset" class="nav-btn w-full flex items-center justify-between px-3 py-2 rounded-xl transition text-slate-400 hover:bg-slate-800 hover:text-white">
-              <span class="flex items-center gap-2.5"><i class="fa-solid fa-broom text-sm text-rose-400"></i> Reset Data Awal</span>
-              <span class="bg-rose-950/70 px-2 py-0.5 rounded-full text-[9px] font-bold text-rose-300">ADMIN</span>
-            </a>
           </div>
           <button onclick="switchTab('report')" id="nav-report" class="nav-btn w-full flex items-center justify-between px-3 py-2 rounded-xl transition text-slate-400 hover:bg-slate-800 hover:text-white">
             <span class="flex items-center gap-2.5"><i class="fa-solid fa-print text-sm text-rose-400"></i> Cetak Laporan</span>
@@ -2512,7 +2506,6 @@
 
   <script>
     // KARTU STOCK build: 2026-11-15-advanced-photo-gallery-controls-v1 (safe primary, reorder, preview and replace controls)
-    const ADMIN_PIN_SECRET = "bnbzipper";
 
     const firebaseConfig = {
       apiKey: "AIzaSyBoEpf4J-_k4q0sWeUPEX-iKJC2HFKNqr0",
@@ -3716,18 +3709,19 @@
     async function requestAdminAccess() {
       closeMobileSidebar();
       const config = await getDrivePhotoIntegrationConfig();
-      if (config.authConfigured || config.enabled) {
-        const session = await getServerPhotoSession();
-        if (session.authenticated && session.role === 'admin') {
-          isAdminAuthenticated = true;
-          setRole('admin');
-          return;
-        }
+      if (!config.authConfigured) {
         isAdminAuthenticated = false;
-      } else if (isAdminAuthenticated) {
+        setRole('user');
+        showToast('Login Admin server belum dikonfigurasi. Akses Admin ditutup demi keamanan.', 'error');
+        return;
+      }
+      const session = await getServerPhotoSession();
+      if (session.authenticated && session.role === 'admin') {
+        isAdminAuthenticated = true;
         setRole('admin');
         return;
       }
+      isAdminAuthenticated = false;
       const pinInput = document.getElementById('admin-pin-input');
       if (pinInput) pinInput.value = '';
       openModal('modal-admin-login');
@@ -3740,12 +3734,9 @@
       const originalText = submitButton ? submitButton.innerHTML : '';
       try {
         if (submitButton) { submitButton.disabled = true; submitButton.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Memeriksa...'; }
-        const config = await getDrivePhotoIntegrationConfig();
-        if (config.authConfigured || config.enabled) {
-          await createServerPhotoSession('admin', inputPin);
-        } else if (inputPin !== ADMIN_PIN_SECRET) {
-          throw new Error('PIN Admin Salah!');
-        }
+        const config = await getDrivePhotoIntegrationConfig(true);
+        if (!config.authConfigured) throw new Error('Login Admin server belum dikonfigurasi. Akses ditutup demi keamanan.');
+        await createServerPhotoSession('admin', inputPin);
         isAdminAuthenticated = true;
         closeModal('modal-admin-login');
         setRole('admin');
@@ -3802,6 +3793,11 @@
 
     function switchTab(tabId) {
       closeMobileSidebar();
+      if (tabId === 'photo-audit' || tabId === 'legacy-archive') {
+        showToast('Modul ini dikunci sementara sampai akun Admin individual dan permission server aktif.', 'error');
+        if (currentTab !== 'dashboard') switchTab('dashboard');
+        return;
+      }
       const adminTabs = ['inbound', 'approval', 'adjustment', 'transfer', 'photo-audit', 'monthly-asset', 'legacy-archive'];
       if (adminTabs.includes(tabId) && currentRole !== 'admin') {
         showToast('Akses Ditolak: Fitur ini khusus Admin!', 'error');
